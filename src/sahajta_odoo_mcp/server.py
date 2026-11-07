@@ -27,6 +27,7 @@ from starlette.responses import JSONResponse
 
 from . import __version__
 from .audit import AuditLog
+from .compact import slim_tools
 from .config import Settings
 from .confirm import ConfirmationSigner
 from .errors import OdooError
@@ -116,6 +117,7 @@ def create_stdio_server(settings: Settings, http: httpx.AsyncClient | None = Non
 
     mcp = _new_server()
     register_tools(mcp, get_service, settings)
+    slim_tools(mcp)
     return mcp
 
 
@@ -198,6 +200,7 @@ def create_http_app(settings: Settings, http: httpx.AsyncClient | None = None):
 
     mcp = _new_server(token_verifier=oauth.token_verifier, auth=oauth.auth_settings)
     register_tools(mcp, get_service, settings, on_key_rejected=key_rejected)
+    slim_tools(mcp)
     for route in oauth.routes:
         mcp.custom_route(route.path, methods=sorted(route.methods or ["GET"]), name=route.name)(route.endpoint)
 

@@ -365,7 +365,7 @@ async def test_the_delete_tools_exist_only_in_read_write_mode_and_say_what_they_
         done = await client.call_tool("odoo_delete", {"model": "crm.lead", "ids": [102], "confirm_token": preview["confirm_token"]})
         again = await client.call_tool("odoo_delete", {"model": "crm.lead", "ids": [102], "confirm_token": preview["confirm_token"]})
     assert refused.is_error and "Nothing was changed" in refused.content[0].text
-    assert not done.is_error and json.loads(done.content[0].text)["deleted"] == [{"id": 102, "name": "Lost deal"}]
+    assert not done.is_error and json.loads(done.content[0].text)["deleted"] == [[102, "Lost deal"]]
     assert again.is_error and "nothing was changed" in again.content[0].text.lower()
     assert "may already have" not in again.content[0].text
     assert fake.deleted == [("crm.lead", [102])]

@@ -107,6 +107,18 @@ _HELP_POINTER = (
 )
 # Reading a file already in Odoo (odoo_read_file). Nothing above _FILE_MAX_BYTES is downloaded. An image goes back
 # base64-encoded (a third bigger) and Vercel answers at most 4.5 MB, so images stop at 3 MB.
+_DESCRIBE_DEFAULT_LIMIT = 60  # fields with details in odoo_describe_model; the rest are listed by name
+
+
+def _describe_rank(meta: dict) -> int:
+    """odoo_describe_model order: required fields, then stored editable ones, then stored read-only, then computed."""
+    if meta.get("required"):
+        return 0
+    if not meta.get("store", True):
+        return 3
+    return 2 if meta.get("readonly") else 1
+
+
 _REPORT_MAX_CHARS = 60_000  # an accounting report's answer, well under what the platform carries in time
 _FILE_MAX_BYTES = 15 * 1024 * 1024
 _IMAGE_MAX_BYTES = 3 * 1024 * 1024
@@ -704,11 +716,22 @@ class OdooService(AccountingTools):
             chosen.insert(0, "id")
         return chosen[:16]
 
-    def _notes(self) -> list[str]:
-        return [
-            UNTRUSTED_NOTE,
-            f"Date-times are shown in the user's time zone ({self.validator.zone.key}).",
-        ]
+    def _notes(self, model: str | None = None) -> list[str]:
+        notes = [UNTRUSTED_NOTE, f"Date-times are in {self.validator.zone.key}."]
+        if model:
+            notes.append(f"Record links: {self.client.creds.url}/odoo/{model}/<id>")
+        return notes
+
+    async def _with_currencies(self, model: str, field_list: list[str]) -> list[str]:
+        """Each money field comes with its currency, so amounts are never shown in a guessed currency."""
+        fields = await self._fields(model)
+        extra = []
+        for name in field_list:
+            currency = (fields.get(name) or {}).get("currency_field")
+            if (fields.get(name) or {}).get("type") == "monetary" and currency in fields:
+                if currency not in field_list and currency not in extra:
+                    extra.append(currency)
+        return field_list + extra
 
     async def _context_defaults_check(self, model: str, ctx: dict) -> None:
         """default_<field> context keys set values on creation, so they get the same checks as values."""
@@ -1128,7 +1151,7 @@ class OdooService(AccountingTools):
             write_block = self.policy.model_write_block_reason(model)
             out_fields = []
             hidden_noise = 0
-            for name in sorted(fields):
+            for name in sorted(fields, key=lambda n: (_describe_rank(fields[n]), n)) if not q else sorted(fields):
                 meta = fields[name]
                 if is_sensitive_field(name):
                     continue
@@ -1147,7 +1170,7 @@ class OdooService(AccountingTools):
                     entry["choices"] = {str(k): v for k, v in options[:40]}
                     if len(options) > 40:
                         entry["choices_truncated"] = len(options)
-                if meta.get("help"):
+                if meta.get("help") and q:  # help texts are long: only for the fields asked about
                     entry["help"] = str(meta["help"])[:200]
                 if not meta.get("store", True):
                     entry["computed_not_stored"] = True
@@ -1159,7 +1182,7 @@ class OdooService(AccountingTools):
                     if reason and (not meta.get("readonly") or (model, name) in CREATE_ONLY_FIELDS):
                         entry["why_not"] = reason
                 out_fields.append(entry)
-            limit_n = min(limit or 200, 400)
+            limit_n = min(limit or _DESCRIBE_DEFAULT_LIMIT, 400)
             result: dict[str, Any] = {
                 "model": model,
                 "has_chatter": "message_ids" in fields,
@@ -1168,11 +1191,17 @@ class OdooService(AccountingTools):
                 "field_count": len(out_fields),
                 "fields": out_fields[:limit_n],
             }
+            if len(out_fields) > limit_n:
+                # Names only for the rest: enough to pick a field, at a small part of the size.
+                result["other_fields"] = ", ".join(entry["name"] for entry in out_fields[limit_n:])
             if write_block:
                 result["why_read_only"] = write_block
                 result["guide"] = guide.hint_call(guide.topic_for_refusal(write_block, model))
             if len(out_fields) > limit_n:
-                result["note"] = f"Showing {limit_n} of {len(out_fields)} fields; pass query to filter."
+                result["note"] = (
+                    f"Details for {limit_n} of {len(out_fields)} fields (required and editable first); other_fields lists "
+                    "the rest by name. Pass query for a field's details and help text."
+                )
             if hidden_noise:
                 result["hidden_technical_fields"] = f"{hidden_noise} messaging/activity fields hidden; pass query to see them"
             return result
@@ -1182,6 +1211,7 @@ class OdooService(AccountingTools):
             self.policy.check_read(model)
             norm_domain = await self.validator.normalize_domain(model, domain)
             field_list = await self.validator.check_field_names(model, fields) if fields else await self._default_fields(model)
+            field_list = await self._with_currencies(model, field_list)
             limit_n = self._limit(limit)
             if offset is not None and (not isinstance(offset, int) or offset < 0):
                 raise ValidationFailed("offset must be 0 or more")
@@ -1205,7 +1235,7 @@ class OdooService(AccountingTools):
                 "offset": offset_n,
                 "has_more": offset_n + len(rows) < total,
                 "records": self.fmt.records(rows, meta),
-                "notes": self._notes(),
+                "notes": self._notes(model),
             }
             if payload["has_more"]:
                 payload["notes"].append(f"More records exist: call again with offset={offset_n + len(rows)}.")
@@ -1216,12 +1246,13 @@ class OdooService(AccountingTools):
             self.policy.check_read(model)
             id_list = self._check_ids(ids, self.settings.mcp_max_read_records)
             field_list = await self.validator.check_field_names(model, fields) if fields else await self._default_fields(model)
+            field_list = await self._with_currencies(model, field_list)
             present, missing = await self._existing(model, id_list)
             rows = []
             if present:
                 rows = await self.client.call(model, "read", ids=present, fields=field_list, context=self._read_context(True))
             meta = await self._fields(model)
-            payload: dict[str, Any] = {"model": model, "records": self.fmt.records(rows, meta), "notes": self._notes()}
+            payload: dict[str, Any] = {"model": model, "records": self.fmt.records(rows, meta), "notes": self._notes(model)}
             if missing:
                 payload["not_found_ids"] = missing
                 payload["notes"].append(f"Records {missing} do not exist or are not visible to this user. Do not invent data for them.")

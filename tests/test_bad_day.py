@@ -55,6 +55,7 @@ from sahajta_odoo_mcp import odoo_client
 from sahajta_odoo_mcp import server as server_module
 from sahajta_odoo_mcp import service as service_module
 from sahajta_odoo_mcp import tools as tools_module
+from sahajta_odoo_mcp.compact import expand
 from sahajta_odoo_mcp.config import Settings
 from sahajta_odoo_mcp.oauth.redis_store import RedisOAuthStore
 from sahajta_odoo_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, OAuthStore
@@ -384,7 +385,7 @@ class ToolResult:
     @property
     def data(self) -> dict:
         expect(not self.is_error, f"{self.tool} failed: {self.text}")
-        return json.loads(self.text)
+        return expand(json.loads(self.text))
 
 
 @dataclass
@@ -649,7 +650,7 @@ class Watch:
 
     def check_answer(self, result: ToolResult) -> None:
         """Invariant 5: a read that succeeds tells the truth about Odoo's records."""
-        data, records = json.loads(result.text), self.env.odoo.records.records
+        data, records = expand(json.loads(result.text)), self.env.odoo.records.records
         lead = records["crm.lead"][100]
         if result.tool == "odoo_whoami":
             assert data["user"]["login"] == "priya@sahajta.ai"
@@ -661,7 +662,7 @@ class Watch:
         elif result.tool == "odoo_count":
             assert data["count"] == len(records["crm.lead"])
         elif result.tool == "odoo_find":
-            assert {"id": 1, "name": "Acme Corp"} in data["matches"]
+            assert [1, "Acme Corp"] in data["matches"]
         elif result.tool == "odoo_describe_model":
             assert [f["name"] for f in data["fields"]] == ["expected_revenue"]
         elif result.tool == "odoo_list_actions":
