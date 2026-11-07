@@ -830,7 +830,8 @@ TOPICS: dict[str, Topic] = {
             Can("Delete three kinds of leftovers, after you approve the list: draft invoices or bills that never had a "
                 "number, cancelled quotations, and leads already archived. It cannot be undone.",
                 "odoo_preview_delete, then odoo_delete (one approval; it cannot be undone)", ("write",)),
-            Can("Archive instead: the record is hidden and can be brought back.",
+            Can("Archive instead (contacts, products, leads; invoices and bills cannot be archived): the record is "
+                "hidden and can be brought back.",
                 "odoo_preview_update values {\"active\": false}", ("archive",)),
             Can("Cancel a document instead (quotation, invoice, bill).", "its Cancel button (odoo_list_actions)",
                 ("cancel",)),
