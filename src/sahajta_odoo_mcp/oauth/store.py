@@ -482,6 +482,10 @@ class OAuthStore:
 
     # ------------------------------------------------------------------ housekeeping
 
+    def claim_purge(self, now: float, every_seconds: int) -> bool:
+        """One container shares this file, and each purge is a few cheap queries: no shared claim needed."""
+        return True
+
     def purge(self, now: float) -> list[str]:
         """Deletes expired records and revokes grants that can never be used again; returns their ids.
 

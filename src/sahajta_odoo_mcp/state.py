@@ -143,6 +143,10 @@ class RedisState:
         self._r = client
         self._prefix = prefix
 
+    def ping(self) -> None:
+        """Raises if Redis does not answer (or refuses, e.g. Upstash's monthly request limit is used up)."""
+        self._r.ping()
+
     def claim_once(self, key: str, expires_at: int) -> bool:
         name = self._once_name(key)
         mark = secrets.token_hex(8)

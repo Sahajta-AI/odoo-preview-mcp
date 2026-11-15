@@ -223,7 +223,15 @@ def create_http_app(settings: Settings, http: httpx.AsyncClient | None = None):
 
     @mcp.custom_route("/healthz", methods=["GET"], include_in_schema=False)
     async def healthz(_: Request) -> JSONResponse:
-        return JSONResponse({"status": "ok", "version": __version__})
+        body = {"status": "ok", "version": __version__}
+        if isinstance(shared.state, RedisState):  # the same Redis holds every sign-in: without it nobody can connect
+            try:
+                await asyncio.to_thread(shared.state.ping)
+            except Exception as exc:
+                problem = "monthly request limit used up" if "max requests limit" in str(exc) else type(exc).__name__
+                logger.error("health check: Redis does not answer (%s)", problem)
+                return JSONResponse({**body, "status": "error", "redis": problem}, status_code=503)
+        return JSONResponse(body)
 
     host = urlparse(settings.mcp_public_url).netloc
     transport_security = TransportSecuritySettings(

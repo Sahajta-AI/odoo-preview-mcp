@@ -370,6 +370,11 @@ class RedisOAuthStore:
 
     # ------------------------------------------------------------------ housekeeping
 
+    def claim_purge(self, now: float, every_seconds: int) -> bool:
+        """True for at most one instance per period: a purge walks every token of every grant, and Upstash
+        bills each command inside its scripts, so purging from every instance used up the monthly plan."""
+        return bool(self._r.set(self._k("purge_claim"), int(now), nx=True, ex=every_seconds))
+
     def purge(self, now: float) -> list[str]:
         """Deletes expired records and revokes grants that can never be used again; returns their ids."""
         self._r.zremrangebyscore(self._k("pending_idx"), "-inf", now)

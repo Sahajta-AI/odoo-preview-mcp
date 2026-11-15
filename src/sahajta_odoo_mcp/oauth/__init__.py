@@ -113,7 +113,7 @@ def build_oauth(settings: Settings, http: httpx.AsyncClient, *, on_revoke: Revok
 
     store = make_store(settings)
     provider = OdooAuthProvider(settings, http, store, Sealer(secret), public_url=public_url, on_revoke=on_revoke)
-    provider.purge(time.time())  # best-effort: a storage hiccup must not stop the instance from starting
+    provider.purge_if_due(time.time())  # best-effort: a storage hiccup must not stop the instance from starting
     auth_settings = AuthSettings(
         issuer_url=public_url,  # type: ignore[arg-type]  # plain str: a prebuilt AnyHttpUrl gains a trailing slash
         resource_server_url=f"{public_url}/mcp",  # type: ignore[arg-type]

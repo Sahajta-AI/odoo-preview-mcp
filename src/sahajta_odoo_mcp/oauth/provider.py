@@ -52,7 +52,8 @@ logger = logging.getLogger(__name__)
 
 PENDING_TTL_SECONDS = 600
 CODE_TTL_SECONDS = 300
-PURGE_INTERVAL_SECONDS = 300
+PURGE_INTERVAL_SECONDS = 300  # per instance
+SHARED_PURGE_SECONDS = 24 * 3600  # across all instances (Redis): expired tokens also expire by themselves there
 TOUCH_INTERVAL_SECONDS = 60
 MAX_PENDING_AUTHORIZATIONS = 5000
 MAX_REGISTERED_CLIENTS = 20_000
@@ -515,7 +516,17 @@ class OdooAuthProvider(OAuthAuthorizationServerProvider[StoredAuthCode, StoredRe
         if now - self._last_purge < PURGE_INTERVAL_SECONDS:
             return
         self._last_purge = now
-        await asyncio.to_thread(self.purge, now)
+        await asyncio.to_thread(self.purge_if_due, now)
+
+    def purge_if_due(self, now: float) -> None:
+        """purge(), unless another instance did one lately. Best-effort: never raises."""
+        try:
+            due = self.store.claim_purge(now, SHARED_PURGE_SECONDS)
+        except Exception:
+            logger.exception("Purging expired OAuth records failed")
+            return
+        if due:
+            self.purge(now)
 
     def purge(self, now: float) -> None:
         """Deletes expired records and wipes dead grants. Best-effort: never raises."""
