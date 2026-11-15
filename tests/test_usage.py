@@ -12,6 +12,7 @@ import sahajta_odoo_mcp.usage as usage_module
 from conftest import build_settings
 from sahajta_odoo_mcp.__main__ import _usage
 from sahajta_odoo_mcp.server import create_stdio_server
+from sahajta_odoo_mcp.state import RedisState
 from sahajta_odoo_mcp.usage import UsageLog, format_report, sanitize_detail
 from test_performance_paths import (  # noqa: F401  (fixtures)
     COUNT_ARGS, KEY_A, LOGIN, PUBLIC, BrokenRedis, fresh_gates, http_app, odoo, router, shared_redis,
@@ -115,6 +116,7 @@ def test_admin_report_requires_the_admin_token(tmp_path, shared_redis):
         assert client.get("/admin/usage", headers={"Authorization": "Bearer wrong"}).status_code == 401
         ok = client.get("/admin/usage?days=99", headers={"Authorization": f"Bearer {ADMIN}"})
         assert ok.status_code == 200 and ok.json()["period_days"] == 30
+        assert "redis" in ok.json(), "the report says how Redis is doing (the test Redis has no INFO: an error)"
         assert ok.headers["cache-control"] == "no-store"
         assert client.get("/admin/usage?days=abc", headers={"Authorization": f"Bearer {ADMIN}"}).status_code == 400
 
@@ -133,3 +135,14 @@ def test_usage_command_prints_the_report(capsys):
         _usage(settings, 7, as_json=False)
     assert route.calls.last.request.headers["authorization"] == f"Bearer {ADMIN}"
     assert "Sahajta Odoo connector: usage over the last 7 day(s)" in capsys.readouterr().out
+
+
+def test_redis_stats_give_a_monthly_rate():
+    class Info:
+        def info(self, section):
+            return {"server": {"uptime_in_seconds": 2 * 86400}, "stats": {"total_commands_processed": 10_000},
+                    "memory": {"used_memory": 5 * 1_048_576, "maxmemory": 30 * 1_048_576}}[section]
+
+    stats = RedisState(Info()).stats()
+    assert stats == {"commands_since_restart": 10_000, "days_since_restart": 2.0, "commands_per_30_days": 150_000,
+                     "memory_used_mb": 5.0, "memory_limit_mb": 30.0}

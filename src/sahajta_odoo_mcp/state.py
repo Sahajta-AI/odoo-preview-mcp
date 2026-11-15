@@ -147,6 +147,19 @@ class RedisState:
         """Raises if Redis does not answer (or refuses, e.g. Upstash's monthly request limit is used up)."""
         self._r.ping()
 
+    def stats(self) -> dict:
+        """Commands processed (those inside scripts included) and memory used, since Redis last restarted."""
+        info = {**self._r.info("server"), **self._r.info("stats"), **self._r.info("memory")}
+        uptime = int(info.get("uptime_in_seconds") or 0)
+        commands = int(info.get("total_commands_processed") or 0)
+        return {
+            "commands_since_restart": commands,
+            "days_since_restart": round(uptime / 86400, 2),
+            "commands_per_30_days": round(commands * 30 * 86400 / uptime) if uptime >= 3600 else None,
+            "memory_used_mb": round(int(info.get("used_memory") or 0) / 1_048_576, 2),
+            "memory_limit_mb": round(int(info.get("maxmemory") or 0) / 1_048_576, 2) or None,
+        }
+
     def claim_once(self, key: str, expires_at: int) -> bool:
         name = self._once_name(key)
         mark = secrets.token_hex(8)

@@ -219,6 +219,11 @@ def create_http_app(settings: Settings, http: httpx.AsyncClient | None = None):
         except ValueError:
             return JSONResponse({"error": "days must be a number from 1 to 30"}, status_code=400)
         report = await asyncio.to_thread(shared.usage.report, days)
+        if isinstance(shared.state, RedisState):
+            try:
+                report["redis"] = await asyncio.to_thread(shared.state.stats)
+            except Exception as exc:  # the report itself still answers
+                report["redis"] = {"error": type(exc).__name__}
         return JSONResponse(report, headers={"Cache-Control": "no-store"})
 
     @mcp.custom_route("/healthz", methods=["GET"], include_in_schema=False)
