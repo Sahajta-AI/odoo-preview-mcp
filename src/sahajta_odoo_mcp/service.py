@@ -30,7 +30,7 @@ from typing import Any
 
 import httpx
 
-from . import guide, reports
+from . import guide, reports, uploads
 from .accounting import AccountingTools
 from .audit import AuditLog
 from .config import Settings
@@ -1657,6 +1657,37 @@ class OdooService(AccountingTools):
         self.shared.button_cache[key] = (time.monotonic() + _BUTTON_CACHE_TTL, buttons)
         return buttons
 
+    async def uploaded_files(self, upload_id: Any) -> dict:
+        """odoo_uploaded_files: the files this person put into Odoo through one upload link, and where each is now."""
+        async with self._op("odoo_uploaded_files", "read", model=ATTACHMENT_MODEL):
+            self.policy.check_read(ATTACHMENT_MODEL)
+            if not uploads.valid_upload_id(upload_id):
+                raise ValidationFailed("upload_id must be the upload_id that odoo_upload_link returned")
+            rows = await self.client.call(
+                ATTACHMENT_MODEL, "search_read",
+                domain=[["description", "=", uploads.tag(upload_id)], ["create_uid", "=", self.identity.uid]],
+                fields=["name", "mimetype", "file_size", "res_model", "res_id"], order="id", limit=uploads.MAX_FILES_PER_LINK,
+            ) or []
+            files = []
+            for row in rows:
+                where = (
+                    {"on": f"{row['res_model']} #{row['res_id']}", "link": self._link(row["res_model"], row["res_id"])}
+                    if row.get("res_model") and row.get("res_id") else {"on": "no record yet"}
+                )
+                files.append({"id": row["id"], "name": row["name"], "type": row.get("mimetype"),
+                              "size_kb": round((row.get("file_size") or 0) / 1024), **where})
+            waiting = [f["id"] for f in files if f["on"] == "no record yet"]
+            result: dict[str, Any] = {"upload_id": upload_id, "files": files}
+            if not files:
+                result["note"] = "No files have arrived through this link yet. Ask the person whether the page said 'Uploaded'."
+            elif waiting:
+                result["next_step"] = (
+                    f"{len(waiting)} file(s) are on no record yet. Read each with odoo_read_file, work out the record it "
+                    "belongs to (ask the person when unsure), then move them all in ONE odoo_preview_update on "
+                    "ir.attachment with changes=[{\"ids\": [file ids], \"values\": {\"res_model\": ..., \"res_id\": ...}}, ...]."
+                )
+            return result
+
     async def read_file(self, attachment_id: Any, max_pages: Any = None) -> dict:
         """odoo_read_file: a file already in Odoo, with Odoo's access rights: a PDF's text or an image itself.
 
@@ -1998,15 +2029,16 @@ class OdooService(AccountingTools):
         A file may leave only a draft entry, a CRM lead (e.g. a new lead Odoo's CRM inbox made from an e-mail), or
         no record at all (e.g. one uploaded on its own): never a posted entry, another kind of record, or a file
         Odoo keeps in a field (such as the invoice PDF it generated). It may go only onto a bill, invoice or journal
-        entry, or a CRM lead.
+        entry, a CRM lead, a quotation or sales order, or a contact.
         """
         for _, values in groups:
             if set(values) != {"res_model", "res_id"} or values.get("res_model") not in ATTACHMENT_TARGETS or not (
                 _is_id(values.get("res_id"))
             ):
                 raise ValidationFailed(
-                    "a file can only be moved onto a bill, invoice or journal entry, or a CRM lead: give values "
-                    "{\"res_model\": \"account.move\" or \"crm.lead\", \"res_id\": <its id>}"
+                    "a file can only be moved onto a bill, invoice or journal entry, a CRM lead, a quotation or sales "
+                    "order, or a contact: give values {\"res_model\": \"account.move\", \"crm.lead\", \"sale.order\" "
+                    "or \"res.partner\", \"res_id\": <its id>}"
                 )
         for target_model in sorted({values["res_model"] for _, values in groups}):
             if reason := self.policy.model_write_block_reason(target_model):

@@ -86,12 +86,12 @@ async def test_files_that_must_stay_where_they_are_are_refused_before_approval(s
 @pytest.mark.parametrize(
     "values",
     [
-        {"res_model": "sale.order", "res_id": 5},          # only accounting entries
+        {"res_model": "project.task", "res_id": 5},        # only entries, leads, quotations and contacts
         {"res_model": "account.move", "res_id": 999},      # an entry that does not exist
         {"res_model": "account.move"},                     # both are needed
     ],
 )
-async def test_files_go_only_onto_existing_accounting_entries(svc, fake, values):
+async def test_files_go_only_onto_existing_records_of_the_allowed_kinds(svc, fake, values):
     with pytest.raises(ValidationFailed):
         await svc.preview_update("ir.attachment", [502], values, None)
     assert changes(fake) == []

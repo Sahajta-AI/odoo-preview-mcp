@@ -43,6 +43,7 @@ integration (this one, Odoo's own MCP, or any community server) can connect.
 | `odoo_preview_action` → `odoo_run_action` | Press a workflow button (confirm order, validate…) | read_write |
 | `odoo_preview_delete` → `odoo_delete` | Delete a never-numbered draft invoice/bill, a cancelled quotation or an archived lead | read_write |
 | `odoo_add_note` | Log an internal note in the chatter (nobody is e-mailed) | read_write |
+| `odoo_upload_link` → `odoo_uploaded_files` | A private 1-hour page where the person uploads files or a folder (up to 4 MB a file) into Odoo; Claude then reads them and moves each onto its record after one approval | read_write, company connector |
 | `odoo_preview_message` → `odoo_send_message` | Message a record's followers (e-mails customers) | read_write + outbound |
 
 Because it works on Odoo's generic model API, it covers **every installed app**: CRM, Sales, Invoicing,

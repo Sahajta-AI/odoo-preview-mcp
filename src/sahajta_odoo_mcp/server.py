@@ -37,6 +37,7 @@ from .ratelimit import RateLimiter
 from .schema import SchemaCache
 from .service import OdooService, Shared
 from .state import MemoryState, RedisState, SQLiteState, redis_client
+from .uploads import UploadLinks
 from .usage import UsageLog
 from .tools import INSTRUCTIONS, register_tools
 
@@ -198,10 +199,28 @@ def create_http_app(settings: Settings, http: httpx.AsyncClient | None = None):
             services.popitem(last=False)
         return service
 
+    upload_links = UploadLinks(
+        secret=settings.mcp_secret.get_secret_value(),
+        public_url=settings.mcp_public_url,
+        credentials_for_grant=oauth.provider.credentials_for_grant,
+        make_client=lambda creds: OdooClient(
+            creds, shared.http, protocol=settings.odoo_protocol, timeout=settings.odoo_timeout_seconds,
+            max_parallel=settings.odoo_max_parallel_requests, cache=shared.state,
+        ),
+        record=lambda login, outcome, detail: shared.audit.record(user=login, uid=None, tool="odoo_upload_page", outcome=outcome, detail=detail),
+    )
+
+    async def new_upload_link(service: OdooService) -> dict:
+        token = get_access_token()
+        grant_id = (token.claims or {}).get("grant_id") if token is not None else None
+        if not isinstance(grant_id, str):
+            raise ToolError("Upload links need the company connector's sign-in. Nothing was changed.")
+        return upload_links.new_link(grant_id, service.identity.login)
+
     mcp = _new_server(token_verifier=oauth.token_verifier, auth=oauth.auth_settings)
-    register_tools(mcp, get_service, settings, on_key_rejected=key_rejected)
+    register_tools(mcp, get_service, settings, on_key_rejected=key_rejected, new_upload_link=new_upload_link)
     slim_tools(mcp)
-    for route in oauth.routes:
+    for route in [*oauth.routes, *(upload_links.routes if settings.read_write else [])]:
         mcp.custom_route(route.path, methods=sorted(route.methods or ["GET"]), name=route.name)(route.endpoint)
 
     @mcp.custom_route("/admin/usage", methods=["GET"], include_in_schema=False)

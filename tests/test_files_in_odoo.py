@@ -264,8 +264,8 @@ async def test_files_move_onto_and_off_crm_leads(svc, fake, file_id, target, sou
 async def test_moves_still_refuse_other_sources_and_targets(svc, fake):
     with pytest.raises(ValidationFailed, match="res.partner record"):
         await svc.preview_update("ir.attachment", [601], {"res_model": "crm.lead", "res_id": 100}, None)
-    with pytest.raises(ValidationFailed, match="bill, invoice or journal entry, or a CRM lead"):
-        await svc.preview_update("ir.attachment", [602], {"res_model": "sale.order", "res_id": 5}, None)
+    with pytest.raises(ValidationFailed, match="a CRM lead, a quotation or sales order, or a contact"):
+        await svc.preview_update("ir.attachment", [602], {"res_model": "project.task", "res_id": 5}, None)
     with pytest.raises(ValidationFailed, match="does not exist"):
         await svc.preview_update("ir.attachment", [602], {"res_model": "crm.lead", "res_id": 999}, None)
     assert changes(fake) == []

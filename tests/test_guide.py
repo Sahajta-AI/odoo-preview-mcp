@@ -117,7 +117,8 @@ def test_a_pdf_shared_in_the_chat_gets_both_ways():
     [steps] = bills["cases"].values()
     assert mentions(steps, "(a) Claude creates the draft bill") and mentions(steps, "(b) To keep the PDF")
     assert mentions(steps, "moves it onto the bill from (a)")
-    assert mentions(bills["cannot"], "Take a PDF shared in this chat into Odoo. Why: Claude cannot pass files")
+    assert mentions(steps, "(fastest) The person uploads the PDF through an upload link (odoo_upload_link)")
+    assert mentions(bills["cannot"], "Take a PDF straight from this chat into Odoo. Why: a file from this chat cannot reach Odoo")
 
 
 # ======================================================================================= 2. the switches

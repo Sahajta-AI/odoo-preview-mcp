@@ -81,12 +81,19 @@ standing):
 * Bank matching rules (`account.reconcile.model`, with their lines): created, edited and archived (archiving needs
   the archive switch). They only decide how future bank lines are matched, never past entries. Previews warn, and
   flag a rule set to Automated, which books matching bank lines with nobody reviewing. Their buttons stay closed.
-* Files (`ir.attachment`): never uploaded, renamed, rewritten or deleted through Claude. They can be:
-  read (`odoo_read_file`: a PDF's text or an image, up to 15 MB, labelled as untrusted data); moved (only
-  `res_model`/`res_id` change; from a draft entry, a CRM lead or no record, never a posted entry, another kind of
-  record, or a file Odoo keeps in a field) onto a bill, invoice, journal entry or CRM lead; or copied by Odoo itself
-  (the content never passes through Claude) onto a lead, bill, invoice, quotation or contact. Previews list each
-  file's from and to.
+* Files (`ir.attachment`): never renamed, rewritten or deleted through Claude, and Claude never sends file content.
+  They can be: read (`odoo_read_file`: a PDF's text or an image, up to 15 MB, labelled as untrusted data); moved
+  (only `res_model`/`res_id` change; from a draft entry, a CRM lead or no record, never a posted entry, another kind
+  of record, or a file Odoo keeps in a field) onto a bill, invoice, journal entry, CRM lead, quotation or contact;
+  or copied by Odoo itself (the content never passes through Claude) onto a lead, bill, invoice, quotation or
+  contact. Previews list each file's from and to.
+* Uploads (company connector, `read_write` only): `odoo_upload_link` gives the person a page at
+  `/upload/<link>` where they choose files or a folder from their own computer. The link is encrypted with a key
+  from `MCP_SECRET`, names the person's connection, and works for 1 hour; nothing is stored for it. Each file
+  (at most 4 MB, PDFs, images, Office and a few other types, up to 100 per link) is created in Odoo on no record
+  with the person's own Odoo key, tagged with the link's id; the same file twice is kept once. A link stops
+  working when the connection ends. The page runs only its own script (a per-page nonce), cannot be framed and
+  sends files only to this server. Attaching the files to records is a normal move, with a preview and approval.
 * Bank lines (`account.bank.statement.line`), through their own tools only, each with one preview and one approval
   (the methods are never pressed as plain buttons): match a line with open invoices, bills or journal items (all of
   each or part of it; posted items in the bank's currency, settling the line, never a line already matched or in a

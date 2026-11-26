@@ -170,6 +170,7 @@ def _steps(*items: str | Step) -> tuple[Step, ...]:
 
 
 _FILES_WHY = "Claude cannot pass files between this chat and Odoo"
+_UPLOAD_WAY = "a file from this chat cannot reach Odoo; Claude gives an upload link instead (odoo_help topic files)"
 _BANK_WHY = "a wrong bank account sends money to the wrong place"
 _DELETE_STEP = "Delete in Odoo: open the record, click the gear icon (Actions), Delete, and confirm. See odoo_help topic delete."
 
@@ -195,7 +196,8 @@ TOPICS: dict[str, Topic] = {
         cannot=(
             ("Delete anything except three kinds of leftovers (see odoo_help topic delete)",
              "deleting cannot be undone, so only a person does it, in Odoo"),
-            ("Upload, rename or delete files, or take a file shared in this chat into Odoo", _FILES_WHY),
+            ("Take a file straight from this chat into Odoo", _UPLOAD_WAY),
+            ("Rename or delete files", _FILES_WHY),
             ("Install apps, or change users, access rights, passwords or API keys",
              "these decide who can do what, and can raise your Odoo bill"),
             ("Set bank account details, or charge cards through payment providers", _BANK_WHY),
@@ -433,8 +435,7 @@ TOPICS: dict[str, Topic] = {
                 "odoo_preview_update with invoice_line_ids [[2, line_id, 0]]; odoo_preview_delete, then odoo_delete (one approval; it cannot be undone)", ("write",)),
         ),
         cannot=(
-            ("Take a PDF shared in this chat into Odoo", _FILES_WHY),
-            ("Upload a bill PDF in Odoo", _FILES_WHY),
+            ("Take a PDF straight from this chat into Odoo", _UPLOAD_WAY),
             ("Move files off a posted bill, or move PDFs Odoo made itself", "posted entries keep their documents"),
             ("Delete bills that are posted or ever had a number", "deleting cannot be undone; cancel instead"),
             ("Correct a posted bill dated in a locked period",
@@ -463,6 +464,8 @@ TOPICS: dict[str, Topic] = {
             (
                 "Claude can read the PDF here, but cannot pass the file itself to Odoo. Offer both ways and ask "
                 "which one the person wants.",
+                "(fastest) The person uploads the PDF through an upload link (odoo_upload_link), Claude creates the "
+                "draft bill from what it reads and moves the PDF onto it: one approval for the bill, one for the move.",
                 "(a) Claude creates the draft bill from what it reads: vendor, bill number, date, lines, GST. "
                 "The person checks the preview and approves; the bill stays a draft until they confirm it.",
                 "(b) To keep the PDF with the bill: the person forwards it, one PDF per e-mail, to "
@@ -581,13 +584,20 @@ TOPICS: dict[str, Topic] = {
                 "a contract signed in Odoo Sign onto its lead. The original stays where it is.",
                 "odoo_preview_create model ir.attachment with records [{\"copy_from\": <file id>, \"res_model\": "
                 "\"crm.lead\", \"res_id\": <lead id>}]", ("write",)),
-            Can("Move files onto a bill, invoice, journal entry or CRM lead: only from a draft entry, a lead, or no "
-                "record. A bill or entry then shows the file as its main document.",
-                "odoo_preview_update model ir.attachment, values {\"res_model\": \"account.move\" or \"crm.lead\", "
-                "\"res_id\": <id>}; several files to different records in one preview with changes", ("write",)),
+            Can("Put files from your computer into Odoo: Claude gives you a private upload link (it works for 1 "
+                "hour). You choose files or a whole folder, up to 4 MB each; Claude reads them and, after your yes, "
+                "attaches each one to its record.",
+                "odoo_upload_link; when the person is done, odoo_uploaded_files; odoo_read_file for each; then one "
+                "odoo_preview_update moving them all (changes)", ("write",)),
+            Can("Move files onto a bill, invoice, journal entry, CRM lead, quotation or contact: only from a draft "
+                "entry, a lead, or no record. A bill or entry then shows the file as its main document.",
+                "odoo_preview_update model ir.attachment, values {\"res_model\": \"account.move\", \"crm.lead\", "
+                "\"sale.order\" or \"res.partner\", \"res_id\": <id>}; several files to different records in one "
+                "preview with changes", ("write",)),
         ),
         cannot=(
-            ("Upload a file, including one shared in this chat", _FILES_WHY),
+            ("Take a file straight from this chat or a Google Drive link into Odoo", _UPLOAD_WAY),
+            ("Upload a file over 4 MB", "the upload page takes up to 4 MB per file; attach bigger ones in Odoo"),
             ("Download a file into this chat, or rename or delete files", _FILES_WHY),
             ("Move files off posted entries or other kinds of records, or move PDFs Odoo made itself (copying "
              "them is fine)", "posted entries keep their documents"),
@@ -608,17 +618,18 @@ TOPICS: dict[str, Topic] = {
         ),
         related=("vendor_bills", "invoices", "delete"),
         cases=((
-            "A file shared in this chat",
+            "Files shared in this chat, on the person's computer, or in a Drive folder",
             (
-                "Claude can read it here, but cannot pass the file to Odoo.",
-                "For a vendor bill, follow the vendor_bills guide: Claude creates the draft bill from what it reads, "
-                "and the person forwards the PDF to {bill_inbox_short} or attaches it in Odoo.",
-                "For a lead (a proposal, a signed document): the person forwards it to the sales team's e-mail "
-                "address in Odoo (find it with odoo_search model crm.team, field alias_email); Odoo makes a new lead "
-                "with the file. Claude moves the file onto the right lead and archives the extra lead.",
+                "Claude can read a file shared here, but cannot pass it to Odoo. Give the person an upload link "
+                "(odoo_upload_link) and ask them to upload the same files there; a Drive folder: download it first, "
+                "then choose the folder on the upload page.",
+                "When they say they are done: odoo_uploaded_files, read each file, and work out its record (a bill "
+                "or invoice by its number and vendor, a proposal by the client's lead or quotation, a case study by "
+                "the client's contact). Ask the person about any file you cannot place.",
+                "Show every move in one odoo_preview_update (changes) and move them after the person's yes.",
+                "Files over 4 MB are refused by the page: the person opens the record in Odoo (Claude gives the "
+                "link) and drags the file onto it.",
                 "If the document was signed in Odoo Sign, it is already in Odoo: Claude copies it onto the lead.",
-                "For any other record: the person opens the record in Odoo (Claude gives the link) and drags the "
-                "file onto it.",
             ),
         ),),
     ),

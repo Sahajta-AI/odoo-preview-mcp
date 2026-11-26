@@ -429,7 +429,16 @@ class OdooAuthProvider(OAuthAuthorizationServerProvider[StoredAuthCode, StoredRe
         stored = self.store.get_token(hash_token(access_token.token), "access")
         if stored is None or stored.expires_at <= self._clock() or not stored.grant.active:
             raise OdooError("this Claude connection was revoked or has expired", kind="auth")
-        grant = stored.grant
+        return self._open_grant(stored.grant)
+
+    def credentials_for_grant(self, grant_id: str) -> OdooCredentials:
+        """The Odoo credentials of a live connection, by its id (an upload link carries the id, not a token)."""
+        grant = self.store.get_grant(grant_id)
+        if grant is None or not grant.active:
+            raise OdooError("this Claude connection was revoked or has expired", kind="auth")
+        return self._open_grant(grant)
+
+    def _open_grant(self, grant) -> OdooCredentials:
         if not self._same_odoo(grant):
             raise OdooError("the Odoo server changed since this connection was made", kind="auth")
         try:

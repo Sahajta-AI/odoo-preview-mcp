@@ -576,7 +576,7 @@ def test_instructions_carry_the_recipes_in_plain_words():
     # the longer recipes now live in the guide (odoo_help), which Claude reads per area
     settings = make_shared(mcp_access_mode="read_write").settings
     bills, bank = guide.render("vendor_bills", settings), guide.render("bank", settings)
-    assert "Claude cannot pass files" in str(bills) and "in_invoice" in str(bills) and "ir.attachment" in str(bills)
+    assert "cannot reach Odoo" in str(bills) and "in_invoice" in str(bills) and "ir.attachment" in str(bills)
     assert "account.bank.statement.line" in str(bank) and "Accounting → Dashboard, open the Bank card" in str(bank)
 
 

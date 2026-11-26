@@ -226,8 +226,8 @@ RECONCILE_MODEL = "account.reconcile.model"
 # records: only which record they are on changes, or Odoo duplicates the file itself. Their content never passes
 # through Claude, and nothing is uploaded or deleted. Where they come from is checked against Odoo by the service.
 ATTACHMENT_MODEL = "ir.attachment"
-# A file may be moved onto an accounting entry or a CRM lead ...
-ATTACHMENT_TARGETS: frozenset[str] = frozenset({"account.move", "crm.lead"})
+# A file may be moved onto an accounting entry, a CRM lead, a quotation/order or a contact ...
+ATTACHMENT_TARGETS: frozenset[str] = frozenset({"account.move", "crm.lead", "sale.order", "res.partner"})
 # ... from no record, a draft entry (the service checks the state) or a CRM lead (e.g. one Odoo's CRM inbox made).
 ATTACHMENT_SOURCES: frozenset[str] = frozenset({"account.move", "crm.lead"})
 # A copy may go onto a lead, a bill/invoice/entry, a quotation/order or a contact, from any file the person may read.
