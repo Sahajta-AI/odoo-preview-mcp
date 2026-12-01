@@ -92,6 +92,27 @@ def _number(value: Any) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def _held(line: dict) -> tuple:
+    """What a bank line's matched journal item holds. Odoo writes these items anew (new ids) on every edit, so an
+    earlier match's items are recognised by what they hold, not by id."""
+    return (tuple(sorted(line.get("reconciled_lines_ids") or [])), round(_number(line.get("balance")) or 0, 2),
+            round(_number(line.get("amount_currency")) or 0, 2), _id(line.get("account_id")))
+
+
+def _added(matched: list[dict], item_id: int, before: list[tuple]) -> list[dict]:
+    """The bank line's items for item_id that this match added: those of an earlier match are left out."""
+    earlier = list(before)
+    added = []
+    for m in matched:
+        if item_id not in (m.get("reconciled_lines_ids") or []):
+            continue
+        if _held(m) in earlier:
+            earlier.remove(_held(m))
+            continue
+        added.append(m)
+    return added
+
+
 def _clean(text: str) -> str:
     """An inner error's text inside a partly-done answer, which must not also say 'nothing was changed'."""
     return re.sub(r"(?i)\s*nothing was changed[.:,;]?", "", text).strip()
@@ -458,7 +479,8 @@ class AccountingTools:
             if foreign_plan else None,
         }
         return {"kind": "items", "line": line, "planned": planned, "left": remaining, "payload": payload,
-                "foreign": foreign_plan, "warnings": self._partner_warnings(row, planned)}
+                "foreign": foreign_plan, "warnings": self._partner_warnings(row, planned),
+                "before": [_held(m) for m in line["matched"]]}
 
     async def _foreign_plan(self, line: dict, item: dict, move: dict, what: str, amount: float | None,
                             bank_part: float | None, remaining: float, difference_account_id: Any) -> dict:
@@ -652,7 +674,8 @@ class AccountingTools:
                     steps.append(f"The difference is booked to {foreign['difference_account'].get('display_name')} "
                                  "(set_account_bank_statement_line).")
                 elif foreign and abs(foreign["difference"]) > _CENT:
-                    steps.append("Odoo writes the exchange difference entry itself when it settles the item.")
+                    steps.append("Odoo writes the exchange difference entry itself when it settles the item (it may first "
+                                 "write a small one at the day's rate and reverse it: the net is the difference shown).")
                 result["steps"] = steps
             if plan["warnings"]:
                 result["warnings"] = plan["warnings"]
@@ -782,7 +805,7 @@ class AccountingTools:
         for p in plan["planned"]:
             item_id = p["line"]["id"]
             line = await self._bank_line(stl)
-            counterpart = [m for m in line["matched"] if item_id in (m.get("reconciled_lines_ids") or [])]
+            counterpart = _added(line["matched"], item_id, plan["before"])
             if len(counterpart) != 1:
                 raise OdooError(f"Odoo did not match journal item {item_id} as expected", kind="partial", maybe_applied=True)
             balance = _number(counterpart[0].get("balance")) or 0.0
@@ -815,7 +838,7 @@ class AccountingTools:
         differs = []
         for p in plan["planned"]:
             item_id = p["line"]["id"]
-            counterpart = [m for m in now["matched"] if item_id in (m.get("reconciled_lines_ids") or [])]
+            counterpart = _added(now["matched"], item_id, plan["before"])
             got = sum(abs(_number(m.get("balance")) or 0) for m in counterpart)
             if abs(got - p["take"]) > _CENT:
                 differs.append(f"journal item {item_id}: matched {got:,.2f}, the preview said {p['take']:,.2f}")

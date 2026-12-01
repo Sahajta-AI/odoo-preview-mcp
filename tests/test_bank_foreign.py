@@ -167,3 +167,16 @@ async def test_undoing_a_foreign_match_puts_the_bill_back_open_in_dollars(fake):
     assert "exchange difference" in back["exchange_difference"]
     await svc.bank_unmatch(184, shown["confirm_token"])
     assert fake.records[LINE][960]["amount_residual_currency"] == -20.0
+
+
+async def test_the_rest_of_a_foreign_bill_can_be_added_to_the_line_that_paid_its_first_part(fake):
+    """Found on the test copy: the bill then has two lines on the bank line; only the new one is this match's."""
+    svc = svc_for(fake)
+    part = [{"move_id": 460, "amount": 10, "bank_amount": 950}]
+    await svc.bank_match(184, part, None, None, (await svc.preview_bank_match(184, part, None, None))["confirm_token"])
+    rest = await svc.preview_bank_match(184, NORTHWIND, None, None)
+    assert rest["other_currency"]["bank_pays"] == "850.50 INR" and rest["other_currency"]["amount_in_its_currency"] == "10.00 USD"
+    done = await svc.bank_match(184, NORTHWIND, None, None, rest["confirm_token"])
+    assert "differs_from_preview" not in done
+    on_bill = sorted((row["balance"], row["amount_currency"]) for row in fake.bank_lines(184) if row.get("reconciled_lines_ids") == [960])
+    assert on_bill == [(850.50, 10.0), (950.0, 10.0)] and fake.records[MOVE][460]["payment_state"] == "paid"

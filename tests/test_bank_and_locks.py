@@ -219,22 +219,29 @@ class BankOdoo(FakeOdoo):
 
     # -- Odoo methods
     def _m_set_line_bank_statement_line(self, model, ids, context, move_lines_ids=None, **kw):
+        """Adds a line per item; lines from an earlier match keep their ids (as Odoo 19 does on the test copy)."""
         assert not kw, f"unexpected arguments {kw}"
         stl = ids[0]
-        matched = self._matched(stl)
-        remaining = abs(self.records[BANK][stl]["amount"]) - sum(m[1] for m in matched)
+        st = self.records[BANK][stl]
+        kept = [i for i in st["line_ids"] if self.records[LINE][i]["account_id"][0] != 104]
+        remaining = abs(st["amount"]) - sum(self.records[LINE][i]["balance"] for i in kept if self.records[LINE][i]["account_id"][0] != 103)
         for item in move_lines_ids:
             row = self.records[LINE][item]
             take = min(abs(row["amount_residual"]), remaining)
-            if row["currency_id"][0] != 20:  # another currency: its own amount at the rate Odoo booked it
-                in_currency = round(abs(row["amount_residual_currency"]) * take / abs(row["amount_residual"]), 2)
-                self._settle(item, take, in_currency)
-                matched.append((item, take, None, None, in_currency))
-            else:
-                self._settle(item, take)
-                matched.append((item, take, None, None, take))
+            foreign = row["currency_id"][0] != 20
+            # another currency: its own amount at the rate Odoo booked it
+            in_currency = round(abs(row["amount_residual_currency"]) * take / abs(row["amount_residual"]), 2) if foreign else take
+            self._settle(item, take, in_currency if foreign else None)
+            kept.append(self._new_line(stl, account_id=row["account_id"], balance=take, reconciled_lines_ids=[item],
+                                       currency_id=row["currency_id"], amount_currency=in_currency, name=row["name"],
+                                       move_id=[368, "BNK1"]))
+            row["reconciled_lines_ids"] = [*row["reconciled_lines_ids"], kept[-1]]
             remaining -= take
-        self._rebuild(stl, matched)
+        if remaining > 0.005:
+            kept.append(self._new_line(stl, account_id=[104, "100202 Bank Suspense"], balance=round(remaining, 2), move_id=[368, "BNK1"]))
+        st["line_ids"] = kept
+        st["is_reconciled"] = remaining <= 0.005
+        st["write_date"] = f"2026-10-15 12:{next(self._clock):02d}:00"
         if not self.records[BANK][stl]["partner_id"]:
             self.records[BANK][stl]["partner_id"] = self.records[LINE][move_lines_ids[0]].get("partner_id") or False
 
