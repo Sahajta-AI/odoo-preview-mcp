@@ -96,9 +96,13 @@ standing):
   sends files only to this server. Attaching the files to records is a normal move, with a preview and approval.
 * Bank lines (`account.bank.statement.line`), through their own tools only, each with one preview and one approval
   (the methods are never pressed as plain buttons): match a line with open invoices, bills or journal items (all of
-  each or part of it; posted items in the bank's currency, settling the line, never a line already matched or in a
-  locked period; a clear warning when an item is for another partner), or book it to an account (not a customer or
-  vendor account); undo a match (cancel switch), refused before the approval and again right before it when any
+  each or part of it; posted items settling the line, never a line in a locked period; a clear warning when an item
+  is for another partner), or book it to an account (not a customer or vendor account). A line already matched in
+  part takes more, from what is still open on it. A bill or invoice in another currency than the bank's is matched
+  on its own: its amount in its currency, what Odoo booked it at, what the bank pays and the difference are shown,
+  and the difference goes to the company's exchange gain or loss account (written by Odoo) or to an expense or
+  income account the person chooses (never a customer, vendor, bank or off-balance account). Bank lines that are
+  themselves in a foreign currency stay closed. Undo a match (cancel switch), refused before the approval and again right before it when any
   payment is linked to the line, because Odoo would delete it. Previews are worked out by the connector from Odoo's
   data; nothing is changed to make them.
 * Tax return lock date: only moved forward, up to today, through `odoo_preview_lock_date` (it shows all five lock

@@ -156,9 +156,16 @@ BankItems = Annotated[
     list[dict[str, Any]] | None,
     Field(
         description="What the bank line pays or receives, in order: [{\"move_id\": <invoice or bill id>}] or "
-        "[{\"move_line_id\": <journal item id>}], each with an optional \"amount\" to match only part of it. Leave "
-        "out when booking the line to an account."
+        "[{\"move_line_id\": <journal item id>}], each with an optional \"amount\" to match only part of it, in the "
+        "item's own currency. A bill or invoice in another currency than the bank's goes on its own, with an optional "
+        "\"bank_amount\": the bank's money used for it (default: all still open on the line). Leave out when booking "
+        "the line to an account."
     ),
+]
+DifferenceAccount = Annotated[
+    int | None,
+    Field(description="Only with an item in another currency: the account for the difference between what the bank "
+          "paid and what Odoo booked, e.g. bank charges. Default: the company's exchange gain or loss account."),
 ]
 BankAccount = Annotated[
     int | None,
@@ -507,22 +514,28 @@ def register_tools(
 
     @mcp.tool(title="Preview matching a bank line", annotations=preview("Preview matching a bank line"), structured_output=False)
     async def odoo_preview_bank_match(
-        statement_line_id: StatementLine, items: BankItems = None, account_id: BankAccount = None, label: BankLabel = None
+        statement_line_id: StatementLine, items: BankItems = None, account_id: BankAccount = None, label: BankLabel = None,
+        difference_account_id: DifferenceAccount = None,
     ) -> str:
         """Show what matching one bank line would do, WITHOUT changing anything: the bank line, each item with its
         open amount, the amount matched and its new status, what stays unmatched, and warnings (another partner).
-        Give items (invoices, bills, journal items) or account_id. Returns a confirm_token for odoo_bank_match."""
-        return await run(lambda s: s.preview_bank_match(statement_line_id, items, account_id, label), model=bank_model)
+        For a bill or invoice in another currency: its amount in that currency, what Odoo booked it at, what the
+        bank pays, and the difference with the account it goes to. A partly matched line takes more. Give items
+        (invoices, bills, journal items) or account_id. Returns a confirm_token for odoo_bank_match."""
+        return await run(
+            lambda s: s.preview_bank_match(statement_line_id, items, account_id, label, difference_account_id), model=bank_model
+        )
 
     @mcp.tool(title="Match a bank line", annotations=change("Match a bank line"), structured_output=False)
     async def odoo_bank_match(
         statement_line_id: StatementLine, items: BankItems = None, account_id: BankAccount = None,
-        label: BankLabel = None, confirm_token: ConfirmToken = None,
+        label: BankLabel = None, difference_account_id: DifferenceAccount = None, confirm_token: ConfirmToken = None,
     ) -> str:
         """Match a bank line as Odoo's bank screen does, after the person approved the odoo_preview_bank_match
         result. Pass exactly the previewed arguments plus its confirm_token."""
         return await run(
-            lambda s: s.bank_match(statement_line_id, items, account_id, label, confirm_token), model=bank_model
+            lambda s: s.bank_match(statement_line_id, items, account_id, label, confirm_token, difference_account_id),
+            model=bank_model,
         )
 
     @mcp.tool(title="Preview undoing a bank match", annotations=preview("Preview undoing a bank match"), structured_output=False)

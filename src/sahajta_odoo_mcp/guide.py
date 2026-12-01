@@ -528,6 +528,17 @@ TOPICS: dict[str, Topic] = {
                 "paid), what stays unmatched, and a clear warning when an item is for another partner.",
                 "odoo_preview_bank_match with statement_line_id and items [{\"move_id\": <bill or invoice id>}] or "
                 "[{\"move_line_id\": <journal item id>, \"amount\": 500}], then odoo_bank_match", ("write",)),
+            Can("Match a rupee bank line with a bill or invoice in another currency (for example a $20 bill paid by "
+                "card), money out or in, all of it or part of it in its own currency. The preview shows the amount in "
+                "its currency, what Odoo booked it at, what the bank paid, and the difference with the account it "
+                "goes to: the exchange gain or loss account, or another account you choose, such as bank charges.",
+                "odoo_preview_bank_match with items [{\"move_id\": <id>}] (one item in another currency per match; "
+                "\"amount\" in its currency for part of it), and difference_account_id for an account other than the "
+                "exchange one; then odoo_bank_match", ("write",)),
+            Can("Add to a bank line that is already partly matched, for example when one payment covers two bills: "
+                "the next match uses what is still open on the line.",
+                "odoo_preview_bank_match on the same statement_line_id with the next items (or account_id for the "
+                "rest)", ("write",)),
             Can("Book a bank line to an account instead, for example bank charges, with a label.",
                 "odoo_preview_bank_match with statement_line_id, account_id and label, then odoo_bank_match",
                 ("write",)),
@@ -550,8 +561,10 @@ TOPICS: dict[str, Topic] = {
         cannot=(
             ("Undo a match when payments are linked to the bank line",
              "Odoo would remove those payments for good; in the bank screen you see them first"),
-            ("Add to a line that is already partly matched, or match lines in a foreign currency",
-             "the bank screen shows both sides and the exchange difference before you confirm"),
+            ("Match a bank line that is itself in a foreign currency (a foreign-currency bank account)",
+             "the bank screen shows both currencies and the rates before you confirm"),
+            ("Match several items in other currencies in one go", "one at a time keeps each difference clear; the "
+             "line takes the next match afterwards"),
             ("Match a bank line in a locked period", "a locked period is closed for everyone"),
             ("Connect or change bank feeds (bank sync)", "they hold your bank connection"),
             ("Change bank account details on a journal", _BANK_WHY),

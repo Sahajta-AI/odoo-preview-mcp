@@ -52,9 +52,10 @@ _BANK_LINE_FIELDS = (
     "payment_ids", "line_ids", "currency_id", "foreign_currency_id",
 )
 _ITEM_FIELDS = (
-    "move_id", "partner_id", "account_id", "amount_residual", "reconciled", "parent_state", "company_id",
-    "display_type", "payment_id", "statement_line_id", "currency_id", "date", "date_maturity", "name",
+    "move_id", "partner_id", "account_id", "amount_residual", "amount_residual_currency", "reconciled", "parent_state",
+    "company_id", "display_type", "payment_id", "statement_line_id", "currency_id", "date", "date_maturity", "name",
 )
+_EXCHANGE = {"loss": "expense_currency_exchange_account_id", "gain": "income_currency_exchange_account_id"}
 
 
 def _is_id(value: Any) -> bool:
@@ -162,7 +163,7 @@ class AccountingTools:
         line_ids = row.get("line_ids") or []
         lines = await self.client.call(
             MOVE_LINE, "read", ids=line_ids,
-            fields=["account_id", "name", "balance", "amount_currency", "reconciled_lines_ids", "partner_id"],
+            fields=["account_id", "name", "balance", "amount_currency", "currency_id", "reconciled_lines_ids", "partner_id"],
         ) if line_ids else []
         out: dict[str, Any] = {"row": row, "journal": journal, "bank": [], "suspense": [], "matched": []}
         for line in lines or []:
@@ -223,8 +224,8 @@ class AccountingTools:
             line = await self._bank_line(statement_line_id)
             row = line["row"]
             shown: dict[str, Any] = {"bank_line": self._bank_line_shown(line)}
-            if line["matched"]:
-                shown["note"] = ("This bank line is already matched. To change it, undo the match first "
+            if line["matched"] and not line["suspense"]:
+                shown["note"] = ("This bank line is fully matched. To change it, undo the match first "
                                  "(odoo_preview_bank_unmatch).")
                 return shown
             wanted = 10 if limit is None else self._limit(limit)
@@ -238,17 +239,22 @@ class AccountingTools:
             ]
             if company:
                 domain.insert(0, ["company_id", "child_of", company])
-            fields = ["move_id", "partner_id", "account_id", "amount_residual", "date", "date_maturity", "name"]
+            fields = ["move_id", "partner_id", "account_id", "amount_residual", "amount_residual_currency", "currency_id",
+                      "date", "date_maturity", "name"]
             currency = _name(row.get("currency_id"))
 
             def item(found: dict) -> dict:
-                return {
+                shown_item = {
                     "move_line_id": found["id"], "document": _name(found.get("move_id")),
                     "move_id": _id(found.get("move_id")), "partner": _name(found.get("partner_id")),
                     "account": _name(found.get("account_id")),
                     "open_amount": _money(abs(_number(found.get("amount_residual")) or 0), currency),
                     "due_date": found.get("date_maturity") or found.get("date"),
                 }
+                if _id(found.get("currency_id")) not in (None, _id(row.get("currency_id"))):
+                    shown_item["open_in_its_currency"] = _money(abs(_number(found.get("amount_residual_currency")) or 0),
+                                                                _name(found.get("currency_id")))
+                return shown_item
 
             same_amount = await self.client.call(
                 MOVE_LINE, "search_read", domain=[*domain, ["amount_residual", "=", row.get("amount")]], fields=fields,
@@ -270,8 +276,12 @@ class AccountingTools:
 
     # ================================================================== matching a bank line
 
-    async def _match_plan(self, statement_line_id: Any, items: Any, account_id: Any, label: Any) -> dict:
-        """Checks a match with Odoo (at the preview and again at the change) and works out what it does."""
+    async def _match_plan(self, statement_line_id: Any, items: Any, account_id: Any, label: Any,
+                          difference_account_id: Any = None) -> dict:
+        """Checks a match with Odoo (at the preview and again at the change) and works out what it does.
+
+        A line already matched in part takes more: only what is still open on it (its suspense line) is used.
+        """
         self.policy.check_write(BANK_LINE)
         has_items, has_account = items not in (None, []), account_id is not None
         if has_items == has_account:
@@ -281,22 +291,24 @@ class AccountingTools:
             )
         line = await self._bank_line(statement_line_id)
         row = line["row"]
-        if line["matched"]:
+        if line["matched"] and not line["suspense"]:
             raise PolicyViolation(
-                "this bank line is already matched (fully or in part). Claude does not add to a match; undo it first "
-                f"with odoo_preview_bank_unmatch, or change it in {_BANK_SCREEN}"
+                "this bank line is fully matched already; nothing of it is left to match. To change the match, undo "
+                f"it first with odoo_preview_bank_unmatch, or change it in {_BANK_SCREEN}"
             )
         if len(line["suspense"]) != 1 or not line["bank"]:
             raise PolicyViolation(f"this bank line's entry does not look like a plain unmatched line; match it in {_BANK_SCREEN}")
         self._plain_currency(line)
         await self._bank_line_locked(line)
-        if not (_number(row.get("amount")) or 0):
-            raise ValidationFailed("this bank line's amount is zero; there is nothing to match")
+        if not (_number(row.get("amount")) or 0) or abs(_number(line["suspense"][0].get("balance")) or 0) <= _CENT:
+            raise ValidationFailed("nothing of this bank line is left open; there is nothing to match")
         if has_account:
+            if difference_account_id is not None:
+                raise ValidationFailed("difference_account_id is only used with an item in another currency")
             return await self._booking_plan(line, account_id, label)
         if label is not None:
             raise ValidationFailed("label is only used when booking the bank line to an account (account_id)")
-        return await self._items_plan(line, items)
+        return await self._items_plan(line, items, difference_account_id)
 
     async def _open_line_of(self, move_id: Any, index: int) -> int:
         """The one open receivable or payable line of an invoice or bill."""
@@ -328,33 +340,36 @@ class AccountingTools:
             )
         return open_lines[0]
 
-    async def _items_plan(self, line: dict, items: Any) -> dict:
+    async def _items_plan(self, line: dict, items: Any, difference_account_id: Any = None) -> dict:
         row = line["row"]
         cap = self._action_cap()
         if not isinstance(items, list):
             raise ValidationFailed('items must be a list like [{"move_id": 12}] or [{"move_line_id": 345, "amount": 500}]')
         if len(items) > cap:
             raise ValidationFailed(f"too many items at once ({len(items)}); the limit is {cap}")
-        asked: list[tuple[int, float | None]] = []
+        asked: list[tuple[int, float | None, float | None]] = []
         for index, item in enumerate(items, 1):
             if not isinstance(item, dict):
                 raise ValidationFailed(f"item {index} must be an object with move_line_id or move_id, and optionally amount")
-            unknown = sorted(set(item) - {"move_line_id", "move_id", "amount"})
+            unknown = sorted(set(item) - {"move_line_id", "move_id", "amount", "bank_amount"})
             if unknown:
-                raise ValidationFailed(f"item {index}: unknown keys {unknown}; use move_line_id or move_id, and amount")
+                raise ValidationFailed(f"item {index}: unknown keys {unknown}; use move_line_id or move_id, amount, bank_amount")
             if ("move_line_id" in item) == ("move_id" in item):
                 raise ValidationFailed(f"item {index}: give move_line_id or move_id, one of the two")
-            amount = item.get("amount")
-            if amount is not None and not ((_number(amount) or 0) > 0):
-                raise ValidationFailed(f"item {index}: amount must be a positive number (the part of this item to match)")
+            amounts = []
+            for key in ("amount", "bank_amount"):
+                value = item.get(key)
+                if value is not None and not ((_number(value) or 0) > 0):
+                    raise ValidationFailed(f"item {index}: {key} must be a positive number")
+                amounts.append(round(float(value), 2) if value is not None else None)
             if "move_id" in item:
                 line_id = await self._open_line_of(item["move_id"], index)
             elif _is_id(item["move_line_id"]):
                 line_id = item["move_line_id"]
             else:
                 raise ValidationFailed(f"item {index}: move_line_id must be the id of a journal item from search results")
-            asked.append((line_id, round(float(amount), 2) if amount is not None else None))
-        ids = [i for i, _ in asked]
+            asked.append((line_id, amounts[0], amounts[1]))
+        ids = [i for i, _, _ in asked]
         twice = sorted({i for i in ids if ids.count(i) > 1})
         if twice:
             raise ValidationFailed(f"journal items {twice} are listed more than once; give each item once")
@@ -369,14 +384,16 @@ class AccountingTools:
         bank_amount = _number(row.get("amount")) or 0.0
         currency = _name(row.get("currency_id"))
         company = _id(row.get("company_id"))
-        remaining = round(abs(bank_amount), 2)
+        remaining = round(abs(_number(line["suspense"][0].get("balance")) or 0), 2)  # what is still open on the line
         planned: list[dict] = []
-        for (line_id, amount), index in zip(asked, range(1, len(asked) + 1), strict=True):
+        foreign_plan: dict | None = None
+        for (line_id, amount, bank_part), index in zip(asked, range(1, len(asked) + 1), strict=True):
             item = by_id[line_id]
             move = moves.get(_id(item.get("move_id")), {})
             what = f"item {index} ({move.get('name') or item.get('name') or line_id})"
             residual = _number(item.get("amount_residual")) or 0.0
             account = accounts.get(_id(item.get("account_id")), {})
+            foreign = _id(item.get("currency_id")) not in (None, _id(row.get("currency_id")))
             problem = None
             if item.get("parent_state") != "posted":
                 problem = "is not posted"
@@ -390,22 +407,32 @@ class AccountingTools:
                 problem = "belongs to another company"
             elif _id(item.get("statement_line_id")) == row["id"]:
                 problem = "is part of this bank line itself"
-            elif _id(item.get("currency_id")) not in (None, _id(row.get("currency_id"))):
-                problem = f"is in another currency ({_name(item.get('currency_id'))}); match it in {_BANK_SCREEN}"
             elif account.get("account_type") in _OPEN_TYPES and _id(item.get("payment_id")):
                 problem = "belongs to a payment; match the bank line with the payment in Odoo's bank screen"
             elif (residual > 0) != (bank_amount > 0):
                 problem = ("would add to this bank line instead of settling it (for example a credit note against a "
                            f"payment); match it in {_BANK_SCREEN}")
+            elif foreign and len(asked) > 1:
+                problem = (f"is in {_name(item.get('currency_id'))}: an item in another currency is matched on its own. "
+                           "Match it in one preview and the other items in a second one (a partly matched bank line "
+                           "takes more)")
+            elif bank_part is not None and not foreign:
+                problem = f"is in {currency}, the bank's own currency: give amount, not bank_amount"
             if problem:
                 raise PolicyViolation(f"{what} {problem}")
+            if foreign:
+                foreign_plan = await self._foreign_plan(line, item, move, what, amount, bank_part, remaining,
+                                                        difference_account_id)
+                planned.append(foreign_plan["planned"])
+                remaining = round(remaining - foreign_plan["bank_amount"], 2)
+                continue
             open_amount = round(abs(residual), 2)
             if amount is None:
                 take = min(open_amount, remaining)
                 if take <= _CENT:
                     raise ValidationFailed(
                         f"{what}: nothing of the bank line is left for it (the items before it use all "
-                        f"{_money(abs(bank_amount), currency)}). Leave it out, or give amounts"
+                        f"{_money(remaining, currency)} still open on it). Leave it out, or give amounts"
                     )
             else:
                 if amount > open_amount + _CENT:
@@ -418,16 +445,98 @@ class AccountingTools:
                 take = amount
             remaining = round(remaining - take, 2)
             planned.append({"line": item, "move": move, "take": round(take, 2), "open": open_amount})
+        if difference_account_id is not None and foreign_plan is None:
+            raise ValidationFailed("difference_account_id is only used with an item in another currency")
         fingerprint = {
             "bank_line": await self._fingerprint(BANK_LINE, [row["id"]], ["line_ids", "amount", "partner_id"]),
-            "items": await self._fingerprint(MOVE_LINE, ids, ["amount_residual", "reconciled"]),
+            "items": await self._fingerprint(MOVE_LINE, ids, ["amount_residual", "amount_residual_currency", "reconciled"]),
         }
         payload = {
-            "op": "bank_match", "who": self.user_key, "line": row["id"],
-            "items": [[p["line"]["id"], p["take"]] for p in planned], "fingerprint": fingerprint,
+            "op": "bank_match", "who": self.user_key, "line": row["id"], "fingerprint": fingerprint,
+            "items": [[p["line"]["id"], p["take"], p.get("take_currency")] for p in planned],
+            "difference": [foreign_plan["mode"], foreign_plan["difference"], _id(foreign_plan["difference_account"])]
+            if foreign_plan else None,
         }
         return {"kind": "items", "line": line, "planned": planned, "left": remaining, "payload": payload,
-                "warnings": self._partner_warnings(row, planned)}
+                "foreign": foreign_plan, "warnings": self._partner_warnings(row, planned)}
+
+    async def _foreign_plan(self, line: dict, item: dict, move: dict, what: str, amount: float | None,
+                            bank_part: float | None, remaining: float, difference_account_id: Any) -> dict:
+        """An item in another currency than the bank's: what it settles in its own currency, what the bank pays in
+        the bank's currency, and where the difference from what Odoo booked goes.
+
+        amount is in the item's currency (default: all of it); bank_part is the bank line's money used for it
+        (default: all that is still open on the line). By default the difference goes where Odoo puts it itself, the
+        company's exchange gain or loss account (Odoo writes that entry when it reconciles); with
+        difference_account_id it is booked to that account instead (e.g. bank charges on a card payment).
+        """
+        row = line["row"]
+        currency = _name(row.get("currency_id"))
+        item_currency = _name(item.get("currency_id"))
+        residual = abs(_number(item.get("amount_residual")) or 0)
+        residual_currency = abs(_number(item.get("amount_residual_currency")) or 0)
+        if residual_currency <= _CENT:
+            raise PolicyViolation(f"{what} has nothing left open in {item_currency}")
+        part = residual_currency if amount is None else amount
+        if part > residual_currency + _CENT:
+            raise ValidationFailed(
+                f"{what}: {_money(part, item_currency)} is more than its open amount {_money(residual_currency, item_currency)}"
+            )
+        paid = remaining if bank_part is None else bank_part
+        if paid > remaining + _CENT:
+            raise ValidationFailed(
+                f"{what}: bank_amount {_money(paid, currency)} is more than what is left of the bank line "
+                f"({_money(remaining, currency)})"
+            )
+        whole = abs(part - residual_currency) <= _CENT
+        booked = round(residual if whole else residual * part / residual_currency, 2)
+        difference = round(paid - booked, 2)
+        money_in = (_number(row.get("amount")) or 0) > 0
+        kind = "gain" if (difference > 0) == money_in else "loss"
+        mode, account = "exchange", None
+        if difference_account_id is not None:
+            if abs(difference) <= _CENT:
+                raise ValidationFailed("there is no difference to book, so difference_account_id is not needed")
+            if abs(paid - remaining) > _CENT:
+                raise ValidationFailed(
+                    "with difference_account_id the item must use all that is left of the bank line (leave bank_amount "
+                    "out); the difference is booked from what stays open"
+                )
+            account = await self._difference_account(line, difference_account_id)
+            mode = "account"
+        elif abs(difference) > _CENT:
+            company = _id(row.get("company_id")) or self.identity.company_id
+            rows = await self.client.call(COMPANY, "read", ids=[company], fields=list(_EXCHANGE.values()))
+            account_ref = (rows[0] if rows else {}).get(_EXCHANGE[kind])
+            if not _id(account_ref):
+                raise PolicyViolation(
+                    f"the company has no exchange {kind} account set, so Odoo has nowhere to book the difference. Set it "
+                    "in Accounting → Configuration → Settings (Currencies), or give difference_account_id"
+                )
+            account = (await self._account_rows({_id(account_ref)})).get(_id(account_ref)) or {"id": _id(account_ref)}
+        take = paid if mode == "exchange" else booked
+        planned = {"line": item, "move": move, "take": round(take, 2), "take_currency": round(part, 2),
+                   "open": round(residual_currency, 2), "foreign": True}
+        return {"planned": planned, "item_currency": item_currency, "amount": round(part, 2), "booked": booked,
+                "bank_amount": round(paid, 2), "difference": difference, "kind": kind, "mode": mode,
+                "difference_account": account, "whole": whole, "left_currency": round(residual_currency - part, 2)}
+
+    async def _difference_account(self, line: dict, account_id: Any) -> dict:
+        if not _is_id(account_id):
+            raise ValidationFailed("difference_account_id must be the id of an account (account.account) from search results")
+        present, _ = await self._existing(ACCOUNT, [account_id])
+        if not present:
+            raise ValidationFailed(f"account {account_id} does not exist, is archived, or is not visible to you")
+        account = (await self._account_rows({account_id}))[account_id]
+        journal = line["journal"]
+        if account_id in (_id(journal.get("suspense_account_id")), _id(journal.get("default_account_id"))):
+            raise ValidationFailed("that is the bank journal's own account; choose the account for the difference")
+        if account.get("account_type") in _OPEN_TYPES or account.get("account_type") == "off_balance":
+            raise PolicyViolation(
+                f"{account.get('display_name')} cannot take the difference; choose an expense or income account such as "
+                "bank charges"
+            )
+        return account
 
     async def _account_rows(self, ids: set[int]) -> dict[int, dict]:
         if not ids:
@@ -499,33 +608,38 @@ class AccountingTools:
         return {"kind": "account", "line": line, "account": account, "suspense": suspense, "payload": payload,
                 "label": payload["label"], "warnings": []}
 
-    async def preview_bank_match(self, statement_line_id: Any, items: Any, account_id: Any, label: Any) -> dict:
+    async def preview_bank_match(self, statement_line_id: Any, items: Any, account_id: Any, label: Any,
+                                 difference_account_id: Any = None) -> dict:
         async with self._op("odoo_preview_bank_match", "read", model=BANK_LINE,
                             ids=[statement_line_id] if _is_id(statement_line_id) else None):
-            plan = await self._match_plan(statement_line_id, items, account_id, label)
+            plan = await self._match_plan(statement_line_id, items, account_id, label, difference_account_id)
             await self._odoo_allows(BANK_LINE, "write", [statement_line_id])
             line, row = plan["line"], plan["line"]["row"]
             currency = _name(row.get("currency_id"))
             result: dict[str, Any] = {"bank_line": self._bank_line_shown(line)}
+            open_now = abs(_number(line["suspense"][0].get("balance")) or 0)
             if plan["kind"] == "account":
                 account = plan["account"]
+                what = "what is left of bank line" if line["matched"] else "bank line"
                 result["preview"] = (
-                    f"Book bank line '{row.get('payment_ref')}' ({row.get('date')}, "
-                    f"{_money(abs(_number(row.get('amount')) or 0), currency)}) to account {account.get('display_name')}."
+                    f"Book {what} '{row.get('payment_ref')}' ({row.get('date')}, "
+                    f"{_money(open_now, currency)}) to account {account.get('display_name')}."
                 )
-                result["booking"] = {"account": account.get("display_name"),
-                                     "amount": _money(abs(_number(row.get("amount")) or 0), currency)}
+                result["booking"] = {"account": account.get("display_name"), "amount": _money(open_now, currency)}
                 if plan["label"]:
                     result["booking"]["label"] = plan["label"]
                 result["steps"] = ["Odoo's bank screen books the line to the account (set_account_bank_statement_line)."]
                 if plan["label"]:
                     result["steps"].append("Odoo's bank screen sets the label of that line (edit_reconcile_line).")
             else:
+                more = f" ({_money(open_now, currency)} of it still open)" if line["matched"] else ""
                 result["preview"] = (
                     f"Match bank line '{row.get('payment_ref')}' ({row.get('date')}, "
-                    f"{_money(_number(row.get('amount')), currency)}) with {len(plan['planned'])} open item(s)."
+                    f"{_money(_number(row.get('amount')), currency)}){more} with {len(plan['planned'])} open item(s)."
                 )
                 result["items"] = self._items_shown(plan, currency)
+                if plan["foreign"]:
+                    result["other_currency"] = self._foreign_shown(plan["foreign"], currency)
                 result["left_unmatched_on_bank_line"] = (
                     _money(plan["left"], currency) + " (stays open in the bank suspense account until matched)"
                     if plan["left"] > _CENT else "nothing: the whole bank line is matched"
@@ -533,6 +647,12 @@ class AccountingTools:
                 steps = ["Odoo's bank screen matches the bank line with the items (set_line_bank_statement_line)."]
                 steps.append("Where an item is matched for less than Odoo would take on its own, its amount is set to the "
                              "amount shown (edit_reconcile_line).")
+                foreign = plan["foreign"]
+                if foreign and foreign["mode"] == "account":
+                    steps.append(f"The difference is booked to {foreign['difference_account'].get('display_name')} "
+                                 "(set_account_bank_statement_line).")
+                elif foreign and abs(foreign["difference"]) > _CENT:
+                    steps.append("Odoo writes the exchange difference entry itself when it settles the item.")
                 result["steps"] = steps
             if plan["warnings"]:
                 result["warnings"] = plan["warnings"]
@@ -545,11 +665,45 @@ class AccountingTools:
             )
             return self._fits_preview(result)
 
+    @staticmethod
+    def _foreign_shown(foreign: dict, currency: Any) -> dict:
+        item_currency = foreign["item_currency"]
+        difference = foreign["difference"]
+        shown: dict[str, Any] = {
+            "amount_in_its_currency": _money(foreign["amount"], item_currency),
+            "booked_in_odoo_at": _money(foreign["booked"], currency),
+            "bank_pays": _money(foreign["bank_amount"], currency),
+            "difference": _money(abs(difference), currency) + (
+                "" if abs(difference) <= _CENT else f" ({'more' if difference > 0 else 'less'} than booked)"),
+        }
+        if abs(difference) > _CENT:
+            account = foreign["difference_account"] or {}
+            name = account.get("display_name") or "the exchange account"
+            shown["difference_goes_to"] = (
+                f"{name} (exchange {foreign['kind']}, the default)" if foreign["mode"] == "exchange"
+                else f"{name} (chosen instead of the exchange {foreign['kind']} account)"
+            )
+        shown["after"] = (f"paid in full: nothing left open in {item_currency}" if foreign["whole"]
+                          else f"partly paid: {_money(foreign['left_currency'], item_currency)} still open")
+        return shown
+
     def _items_shown(self, plan: dict, currency: Any) -> list[dict]:
         left_per_move: dict[int, float] = {}
         shown = []
         for p in plan["planned"]:
             move, item = p["move"], p["line"]
+            if p.get("foreign"):
+                foreign = plan["foreign"]
+                entry = {"document": move.get("name") or _name(item.get("move_id")),
+                         "partner": _name(item.get("partner_id")) or "no partner", "journal_item": item["id"],
+                         "open_amount": _money(p["open"], foreign["item_currency"]),
+                         "amount_matched": _money(p["take_currency"], foreign["item_currency"]),
+                         "status_after": "paid" if foreign["whole"] else
+                         f"partly paid ({_money(foreign['left_currency'], foreign['item_currency'])} still open)"}
+                if _id(item.get("move_id")):
+                    entry["link"] = self._link(MOVE, _id(item.get("move_id")))
+                shown.append(entry)
+                continue
             entry: dict[str, Any] = {
                 "document": move.get("name") or _name(item.get("move_id")),
                 "partner": _name(item.get("partner_id")) or "no partner",
@@ -570,11 +724,12 @@ class AccountingTools:
             shown.append(entry)
         return shown
 
-    async def bank_match(self, statement_line_id: Any, items: Any, account_id: Any, label: Any, confirm_token: Any) -> dict:
+    async def bank_match(self, statement_line_id: Any, items: Any, account_id: Any, label: Any, confirm_token: Any,
+                         difference_account_id: Any = None) -> dict:
         async with self._change("odoo_bank_match", model=BANK_LINE,
                                 ids=[statement_line_id] if _is_id(statement_line_id) else None,
                                 method="bank_match") as attempt:
-            plan = await self._match_plan(statement_line_id, items, account_id, label)
+            plan = await self._match_plan(statement_line_id, items, account_id, label, difference_account_id)
             stl = plan["line"]["row"]["id"]
             token = self._approve(confirm_token, plan["payload"], always=True)
             state = lambda: self._bank_line_now(stl)  # noqa: E731
@@ -592,6 +747,8 @@ class AccountingTools:
                     lambda: self.client.call(BANK_LINE, "set_line_bank_statement_line", ids=[stl],
                                              move_lines_ids=[p["line"]["id"] for p in plan["planned"]]),
                 ), ("set the matched amounts shown in the preview", lambda: self._set_amounts(stl, plan))]
+                if plan["foreign"] and plan["foreign"]["mode"] == "account":
+                    steps.append(("book the difference to the chosen account", lambda: self._book_difference(stl, plan)))
             done = await self._run_steps(attempt, token, steps, state)
             answer: dict[str, Any] = {"done": "; ".join(done) + "."}
             try:
@@ -629,10 +786,29 @@ class AccountingTools:
             if len(counterpart) != 1:
                 raise OdooError(f"Odoo did not match journal item {item_id} as expected", kind="partial", maybe_applied=True)
             balance = _number(counterpart[0].get("balance")) or 0.0
-            if abs(abs(balance) - p["take"]) > _CENT:
-                signed = p["take"] if balance >= 0 else -p["take"]
+            sign = 1 if balance >= 0 else -1
+            if p.get("foreign"):
+                in_currency = abs(_number(counterpart[0].get("amount_currency")) or 0)
+                if abs(abs(balance) - p["take"]) > _CENT or abs(in_currency - p["take_currency"]) > _CENT:
+                    await self.client.call(BANK_LINE, "edit_reconcile_line", ids=[stl], move_line_id=counterpart[0]["id"],
+                                           record_data={"balance": sign * p["take"], "amount_currency": sign * p["take_currency"]})
+            elif abs(abs(balance) - p["take"]) > _CENT:
                 await self.client.call(BANK_LINE, "edit_reconcile_line", ids=[stl], move_line_id=counterpart[0]["id"],
-                                       record_data={"balance": signed, "amount_currency": signed})
+                                       record_data={"balance": sign * p["take"], "amount_currency": sign * p["take"]})
+
+    async def _book_difference(self, stl: int, plan: dict) -> None:
+        """Books what stays open on the bank line, the difference from what Odoo booked, to the chosen account."""
+        foreign = plan["foreign"]
+        line = await self._bank_line(stl)
+        rest = sum(abs(_number(s.get("balance")) or 0) for s in line["suspense"])
+        if len(line["suspense"]) != 1 or abs(rest - abs(foreign["difference"])) > _CENT:
+            raise OdooError(
+                f"after the match {rest:,.2f} stays open on the bank line, not the difference "
+                f"{abs(foreign['difference']):,.2f} the preview showed; nothing was booked to the chosen account",
+                kind="partial", maybe_applied=True,
+            )
+        await self.client.call(BANK_LINE, "set_account_bank_statement_line", ids=[stl],
+                               aml_id=line["suspense"][0]["id"], account_id=foreign["difference_account"]["id"])
 
     @staticmethod
     def _differs(now: dict, plan: dict) -> list[str]:
@@ -643,6 +819,11 @@ class AccountingTools:
             got = sum(abs(_number(m.get("balance")) or 0) for m in counterpart)
             if abs(got - p["take"]) > _CENT:
                 differs.append(f"journal item {item_id}: matched {got:,.2f}, the preview said {p['take']:,.2f}")
+            if p.get("foreign"):
+                got = sum(abs(_number(m.get("amount_currency")) or 0) for m in counterpart)
+                if abs(got - p["take_currency"]) > _CENT:
+                    differs.append(f"journal item {item_id}: matched {got:,.2f} in its currency, the preview said "
+                                   f"{p['take_currency']:,.2f}")
         return differs
 
     # ================================================================== running a plan of steps
@@ -712,6 +893,7 @@ class AccountingTools:
         move_of = {r["id"]: _id(r.get("move_id")) for r in items or []}
         moves = await self._move_rows(set(move_of.values()) - {None})
         coming_back: dict[int, float] = {}
+        their_currency: dict[int, Any] = {}
         back: list[dict] = []
         for m in line["matched"]:
             linked = m.get("reconciled_lines_ids") or []
@@ -720,18 +902,24 @@ class AccountingTools:
                 back.append({"booking_removed": f"{_money(amount, currency)} booked to {_name(m.get('account_id'))}"})
                 continue
             move_id = move_of.get(linked[0])
+            if _id(m.get("currency_id")) not in (None, _id(line["row"].get("currency_id"))):
+                # an item in another currency goes back in its own currency; Odoo also reverses its exchange entry
+                amount, their_currency[move_id] = abs(_number(m.get("amount_currency")) or 0), _name(m.get("currency_id"))
             coming_back[move_id] = coming_back.get(move_id, 0.0) + amount
         for move_id, amount in coming_back.items():
             move = moves.get(move_id, {})
+            shown_in = their_currency.get(move_id, currency)
             entry: dict[str, Any] = {
                 "document": move.get("name") or f"entry {move_id}", "partner": _name(move.get("partner_id")),
-                "amount_back_to_open": _money(amount, currency),
+                "amount_back_to_open": _money(amount, shown_in),
             }
+            if move_id in their_currency:
+                entry["exchange_difference"] = "Odoo reverses the exchange difference entry it made for this match"
             if move.get("move_type") in _DOCUMENT_TYPES:
                 total = abs(_number(move.get("amount_total")) or 0)
                 after = abs(_number(move.get("amount_residual")) or 0) + amount
                 entry["status_after"] = "not paid" if abs(after - total) <= _CENT else (
-                    f"partly paid ({_money(after, currency)} open)")
+                    f"partly paid ({_money(after, shown_in)} open)")
             if move_id:
                 entry["link"] = self._link(MOVE, move_id)
             back.append(entry)

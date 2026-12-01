@@ -61,6 +61,7 @@ SCHEMA = {
         "account_id": _f("many2one", "Account", relation="account.account"),
         "balance": _f("monetary", "Balance"), "amount_currency": _f("monetary", "Amount in Currency"),
         "amount_residual": _f("monetary", "Residual", readonly=True), "reconciled": _f("boolean", "Reconciled", readonly=True),
+        "amount_residual_currency": _f("monetary", "Residual in Currency", readonly=True),
         "reconciled_lines_ids": _f("many2many", "Matched", relation=LINE, readonly=True, store=False),
         "parent_state": _f("char", "Status", readonly=True), "company_id": _f("many2one", "Company", relation="res.company"),
         "display_type": _f("char", "Display Type"), "payment_id": _f("many2one", "Payment", relation="account.payment"),
@@ -149,6 +150,7 @@ class BankOdoo(FakeOdoo):
             for row in rows.values():
                 row.setdefault("write_date", "2026-10-15 10:00:00")
         self.unmatch_on_line_write = False  # Odoo drops the bank match when a bill's total changes
+        self.exchange_entries: list[float] = []  # what Odoo's exchange difference entries cleared
 
     # -- helpers
     def bank_lines(self, stl: int) -> list[dict]:
@@ -161,14 +163,21 @@ class BankOdoo(FakeOdoo):
         self.records[LINE][rid] = {**base, **values}
         return rid
 
-    def _settle(self, item: int, amount: float) -> None:
-        """amount > 0 settles that much of the item; < 0 opens it again."""
+    def _settle(self, item: int, amount: float, in_currency: float | None = None) -> None:
+        """amount > 0 settles that much of the item; < 0 opens it again. An item in another currency settles
+        in_currency of its own currency; once nothing is open in it, Odoo's exchange entry clears the rest."""
         row = self.records[LINE][item]
         sign = -1 if row["balance"] < 0 else 1
+        move_part = amount if in_currency is None else in_currency  # a document's open amount is in its own currency
         row["amount_residual"] = round(row["amount_residual"] - sign * amount, 2)
+        if in_currency is not None:
+            row["amount_residual_currency"] = round(row["amount_residual_currency"] - sign * in_currency, 2)
+            if abs(row["amount_residual_currency"]) < 0.005:
+                self.exchange_entries.append(round(row["amount_residual"], 2))
+                row["amount_residual"] = 0.0
         row["reconciled"] = abs(row["amount_residual"]) < 0.005
         move = self.records[MOVE][row["move_id"][0]]
-        move["amount_residual"] = round(move["amount_residual"] - amount, 2)
+        move["amount_residual"] = round(move["amount_residual"] - move_part, 2)
         move["payment_state"] = "paid" if move["amount_residual"] < 0.005 else (
             "partial" if move["amount_residual"] < move["amount_total"] - 0.005 else "not_paid")
 
@@ -182,16 +191,17 @@ class BankOdoo(FakeOdoo):
         bank = [i for i in st["line_ids"] if self.records[LINE][i]["account_id"][0] == 103]
         ids = list(bank)
         total = abs(st["amount"])
-        for item, amount, account, name in matched:
+        for item, amount, account, name, *in_currency in matched:
             if item:
-                acc = self.records[LINE][item]["account_id"]
-                ids.append(self._new_line(stl, account_id=acc, balance=amount, reconciled_lines_ids=[item],
+                acc, cur = self.records[LINE][item]["account_id"], self.records[LINE][item]["currency_id"]
+                ids.append(self._new_line(stl, account_id=acc, balance=amount, reconciled_lines_ids=[item], currency_id=cur,
+                                          amount_currency=in_currency[0] if in_currency else amount,
                                           name=self.records[LINE][item]["name"], move_id=[368, "BNK1"]))
                 self.records[LINE][item]["reconciled_lines_ids"] = [*self.records[LINE][item]["reconciled_lines_ids"], ids[-1]]
             else:
                 ids.append(self._new_line(stl, account_id=[account, self.records["account.account"][account]["name"]],
                                           balance=amount, name=name or st["payment_ref"], move_id=[368, "BNK1"]))
-        left = round(total - sum(a for _, a, _, _ in matched), 2)
+        left = round(total - sum(m[1] for m in matched), 2)
         if left > 0.005:
             ids.append(self._new_line(stl, account_id=[104, "100202 Bank Suspense"], balance=left, move_id=[368, "BNK1"]))
         st["line_ids"] = ids
@@ -204,20 +214,26 @@ class BankOdoo(FakeOdoo):
             if row["account_id"][0] in (103, 104):
                 continue
             item = (row.get("reconciled_lines_ids") or [None])[0]
-            out.append((item, row["balance"], row["account_id"][0], row.get("name")))
+            out.append((item, row["balance"], row["account_id"][0], row.get("name"), row.get("amount_currency", row["balance"])))
         return out
 
     # -- Odoo methods
     def _m_set_line_bank_statement_line(self, model, ids, context, move_lines_ids=None, **kw):
         assert not kw, f"unexpected arguments {kw}"
         stl = ids[0]
-        remaining = abs(self.records[BANK][stl]["amount"])
         matched = self._matched(stl)
+        remaining = abs(self.records[BANK][stl]["amount"]) - sum(m[1] for m in matched)
         for item in move_lines_ids:
-            take = min(abs(self.records[LINE][item]["amount_residual"]), remaining)
-            self._settle(item, take)
+            row = self.records[LINE][item]
+            take = min(abs(row["amount_residual"]), remaining)
+            if row["currency_id"][0] != 20:  # another currency: its own amount at the rate Odoo booked it
+                in_currency = round(abs(row["amount_residual_currency"]) * take / abs(row["amount_residual"]), 2)
+                self._settle(item, take, in_currency)
+                matched.append((item, take, None, None, in_currency))
+            else:
+                self._settle(item, take)
+                matched.append((item, take, None, None, take))
             remaining -= take
-            matched.append((item, take, None, None))
         self._rebuild(stl, matched)
         if not self.records[BANK][stl]["partner_id"]:
             self.records[BANK][stl]["partner_id"] = self.records[LINE][move_lines_ids[0]].get("partner_id") or False
@@ -226,19 +242,23 @@ class BankOdoo(FakeOdoo):
         assert not kw, f"unexpected arguments {kw}"
         stl, data = ids[0], record_data or {}
         if "balance" in data:
-            assert data.get("amount_currency") == data["balance"], "Odoo needs both balance and amount_currency"
+            assert "amount_currency" in data, "Odoo needs both balance and amount_currency"
         matched = []
         for row in self.bank_lines(stl):
             if row["account_id"][0] in (103, 104):
                 continue
             item = (row.get("reconciled_lines_ids") or [None])[0]
-            amount, name = row["balance"], row.get("name")
+            amount, name, in_currency = row["balance"], row.get("name"), row.get("amount_currency", row["balance"])
             if row["id"] == move_line_id:
                 if "balance" in data:
-                    self._settle(item, abs(data["balance"]) - abs(amount))
-                    amount = data["balance"]
+                    foreign = item and self.records[LINE][item]["currency_id"][0] != 20
+                    if not foreign:
+                        assert data["amount_currency"] == data["balance"], "a rupee item has amount_currency = balance"
+                    self._settle(item, abs(data["balance"]) - abs(amount),
+                                 abs(data["amount_currency"]) - abs(in_currency) if foreign else None)
+                    amount, in_currency = data["balance"], data["amount_currency"]
                 name = data.get("name", name)
-            matched.append((item, amount, row["account_id"][0], name))
+            matched.append((item, amount, row["account_id"][0], name, in_currency))
         self._rebuild(stl, matched)
 
     def _m_set_account_bank_statement_line(self, model, ids, context, aml_id=None, account_id=None, **kw):
@@ -249,9 +269,10 @@ class BankOdoo(FakeOdoo):
         return [ids[0]]
 
     def _undo_bank_match(self, stl: int) -> None:
-        for item, amount, _, _ in self._matched(stl):
+        for item, amount, _, _, in_currency in self._matched(stl):
             if item:
-                self._settle(item, -abs(amount))
+                foreign = self.records[LINE][item]["currency_id"][0] != 20
+                self._settle(item, -abs(amount), -abs(in_currency) if foreign else None)
         self._rebuild(stl, [])
 
     def _m_button_draft(self, model, ids, context, **kw):
@@ -351,13 +372,13 @@ async def test_one_approval_matches_once(fake):
     assert len(fake.calls_to("set_line_bank_statement_line")) == 1
 
 
-async def test_a_line_already_matched_is_refused_before_and_at_the_approval(fake):
+async def test_a_line_fully_matched_meanwhile_is_refused_before_and_at_the_approval(fake):
     svc = svc_for(fake)
     token = (await svc.preview_bank_match(158, [{"move_id": 371}], None, None))["confirm_token"]
     match_line(fake)  # someone matched it in Odoo in the meantime
-    with pytest.raises(PolicyViolation, match="already matched"):
+    with pytest.raises(PolicyViolation, match="fully matched already"):
         await svc.preview_bank_match(158, [{"move_id": 371}], None, None)
-    with pytest.raises(PolicyViolation, match="already matched") as caught:
+    with pytest.raises(PolicyViolation, match="fully matched already") as caught:
         await svc.bank_match(158, [{"move_id": 371}], None, None, token)
     assert NOTHING in str(caught.value).lower() and fake.calls_to("set_line_bank_statement_line") == []
 
