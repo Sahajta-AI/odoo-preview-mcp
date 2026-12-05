@@ -4,6 +4,7 @@
 
 [![tests](https://github.com/Sahajta-AI/odoo-preview-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/Sahajta-AI/odoo-preview-mcp/actions/workflows/tests.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/Sahajta-AI/odoo-preview-mcp/blob/main/LICENSE)
+[![Sahajta-AI/odoo-preview-mcp MCP server](https://glama.ai/mcp/servers/Sahajta-AI/odoo-preview-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Sahajta-AI/odoo-preview-mcp)
 
 An MCP server that lets Claude, Codex or another AI assistant read and change your Odoo data as the signed-in person, with a preview and an approval before changes.
 
@@ -141,6 +142,12 @@ preview and approval.
 The server starts read-only. To let Claude make changes (with a preview and an approval), add
 `MCP_ACCESS_MODE=read_write`. If you use `pipx` instead of `uv`, run `pipx install odoo-preview-mcp` and use the
 command `odoo-preview-mcp` in place of `uvx odoo-preview-mcp`.
+
+### See it on Glama
+
+The server is listed on [Glama](https://glama.ai/mcp/servers/Sahajta-AI/odoo-preview-mcp). There you can browse
+its tools, see its quality score, and try it online with the [MCP Inspector](https://glama.ai/mcp/inspector)
+before you install it.
 
 ## For a whole company
 
