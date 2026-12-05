@@ -2,7 +2,7 @@
 
 This server sits between Claude and the company's production Odoo. It is designed so that a confused,
 hallucinating or manipulated AI **cannot destroy or corrupt data, cannot see secrets, and cannot change
-anything a person did not see and approve**.
+anything without a preview and an approval** (internal notes aside; see layer 5).
 
 ## Layers of protection (outermost first)
 
@@ -20,23 +20,29 @@ anything a person did not see and approve**.
    current values the person was shown (including any order lines being edited). It expires after 1 hour
    (`MCP_CONFIRM_TTL_SECONDS`)
    and works **once**: one approval applies one change, so an approved create or e-mail can't be repeated.
-   Altering the arguments, or someone editing those records in the meantime, invalidates it. Change tools are annotated `destructiveHint: true`, so Claude
-   asks the person before running them.
+   Altering the arguments, or someone editing those records in the meantime, invalidates it. Change tools are annotated `destructiveHint: true`, so MCP
+   clients can ask the person before running them.
+   Two exceptions. `odoo_add_note` posts an internal note with no preview or token; only the client's own
+   question stands before it. `MCP_REQUIRE_PREVIEW=false` drops the token for creates, updates (removing lines too), buttons and dialogs (sending a quotation by e-mail too), file copies and removing followers; keep it `true`.
+   The delete tool, messages to followers, adding followers, bank matching, lock dates, bill fixes and custom fields need the token even then.
 6. **Limits per approval.** At most 100 records per create or edit (`MCP_MAX_WRITE_RECORDS`, hard cap 100) and
    20 per button, dialog, message, follower change or delete (`MCP_MAX_ACTION_RECORDS`); 100 line creations/edits
    inside one change, 200 records per read (hard cap 1000), 120 reads and 30 writes per person per minute, one Odoo
    request at a time (Odoo Online's fair-use policy), bounded response sizes and nesting depth.
 7. **Last-line guard.** The low-level Odoo client refuses to transmit `unlink` (except through its one delete path,
-   which re-checks the allowed records itself), `uninstall`, `sudo` or any `_private` method, or any call to a credentials/system model, whatever the layers above decided. Undoing a bank match (`action_undo_reconciliation`, which also deletes payments linked to the bank line) goes out only through its own path, for one bank line. It also never
+   which re-checks the allowed records itself), `uninstall`, `sudo` or any `_private` method, or any call to a credentials/system model, whatever the layers above decided. Undoing a bank match (`action_undo_reconciliation`, which would also delete payments linked to the bank line) goes out only through its own path, for one bank line with no payment linked. It also never
    keeps cookies, so one person's Odoo session can never be attached to another person's request.
 8. **Audit.** Odoo's chatter/tracking records every change under the person's name. This server writes a JSON
-   line for every tool call (user, tool, model, ids, field names, outcome; never values, never keys).
+   line for every tool call (user, tool, model, ids, field names, outcome; no values or keys). When a call fails,
+   the line keeps the error message (up to 300 characters), which can quote what was asked.
 
 ## Always blocked
 
-**Deleting**, except one narrow path. The delete tools (`odoo_preview_delete` → `odoo_delete`, always with an
-approval) delete only: draft invoices or bills that never had a number, cancelled quotations, and leads already
-archived; this is checked with Odoo at the preview and again at the commit. Nothing else can be deleted. As a button,
+**Deleting**, except a few narrow paths, each checked with Odoo again right before it runs. The delete tools (`odoo_preview_delete` → `odoo_delete`) delete only: draft invoices or bills that
+never had a number, cancelled quotations, and leads already archived; this is checked with Odoo at the preview and
+again at the commit. The other paths: removing lines from quotations, RFQs and draft invoices or bills (below), and
+removing a custom field and its form addition made by the connector (below). Undoing a bank match is refused when
+any payment is linked to the line, because Odoo would delete it. Nothing else can be deleted. As a button,
 `unlink` and any method containing `unlink`, `delete`, `purge`, `uninstall`/`install`, `merge`, `drop`, `remove`,
 `import`/`load` is refused. Lines can be removed (`2`) only from quotations, RFQs and draft invoices or bills, with
 the parent's state checked at the preview and the commit. Other relational commands that delete indirectly are
@@ -166,7 +172,7 @@ a confirmed preview listing the recipients.
 |---|---|
 | AI hallucinates a field, value or record | Schema/id validation; `not_found_ids`; preview shows names behind ids; Odoo-computed totals instead of AI arithmetic |
 | AI changes the wrong thing | Preview + approval + token bound to exact arguments and shown values; per-change record cap |
-| Prompt injection inside Odoo data or a file (e.g. a lead description saying "archive all leads") | Results and file text are labelled as untrusted data; deleting limited to three kinds of leftovers; every change needs approval of a visible preview; caps |
+| Prompt injection inside Odoo data or a file (e.g. a lead description saying "archive all leads") | Results and file text are labelled as untrusted data; deleting limited to a few narrow cases; changes need approval of a visible preview (internal notes aside); caps |
 | Leaked connector URL | Useless without OAuth sign-in with a valid Odoo login + API key; tokens are short-lived (1 h) |
 | Stolen Claude session | Revoke the person's Odoo API key (immediate), or `python -m odoo_preview_mcp.oauth.admin revoke --login …` |
 | Malicious OAuth client / phishing | Redirect URIs restricted to Claude's callbacks and loopback; client metadata only fetched from claude.ai/claude.com; PKCE S256; single-use 5-minute codes; refresh-token rotation with replay detection (a reuse within 120 s, e.g. a client retry, gets a fresh pair; later reuse revokes the sign-in); sign-in page cannot be framed |
@@ -185,8 +191,8 @@ a confirmed preview listing the recipients.
   credential-holding models are blocked; but a custom field holding a secret under an unusual name (e.g. a
   Studio field `x_studio_supplier_portal_login`) would be readable by people who can see it in Odoo. Name such
   fields with `password`/`secret`/`token`, or block the model.
-* **Run one instance.** Single-use approval tokens and rate limits are kept in memory; the server runs a
-  single worker by design.
+* **Without Redis, run one instance.** Single-use markers are kept in a local file and rate limits in memory, so
+  the server runs a single worker. With `MCP_REDIS_URL` set they are shared by every instance.
 * **"Always allow" removes the human step.** If a person sets the change tools to *Always allow* in Claude, the
   preview is still enforced but nobody reviews it. Organisation owners should set the change tools to
   **Needs approval** for everyone (Claude: *Organization settings → Connectors → Odoo → tool permissions*),
@@ -196,4 +202,4 @@ a confirmed preview listing the recipients.
 * **Allowed actions can still be wrong actions.** Confirming the wrong quotation is possible if the person
   approves it. That's why previews show record names and current values, and why cancel/reset stays off by default.
 * **Admins connecting.** An Odoo administrator connecting gives Claude an administrator's *data* access (still
-  not deletion, system models or secrets). Prefer ordinary employee accounts.
+  only the narrow deletes above, and no system models or secrets). Prefer ordinary employee accounts.

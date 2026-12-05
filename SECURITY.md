@@ -19,8 +19,9 @@ Please give us a reasonable time to release a fix before you tell other people a
 
 Anything that lets Claude or another person get past a safety guarantee in the README. For example:
 
-- a change applied without a matching preview and approval,
-- a record deleted outside the allowed delete path,
+- a change applied without a matching preview and approval, other than the exceptions the README lists
+  (internal notes, and `MCP_REQUIRE_PREVIEW=false`),
+- a record deleted outside the allowed delete paths,
 - reading passwords, API keys, tokens or other secrets,
 - one person's Odoo access used for another person's request,
 - a way around the sign-in, the approval token or the rate limits.

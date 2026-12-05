@@ -220,8 +220,8 @@ class LoginPage:
 <p class="muted">After you sign in, you'll go back to <strong>{e(_redirect_label(pending.redirect_uri))}</strong>.</p>
 <div class="note">
   <p>Claude will act as <strong>you</strong> in Odoo ({e(self._odoo_host)}). It can only see and do what your own
-  Odoo account is allowed to, and this server's safety rules apply on top: every change needs your approval, and it
-  can delete almost nothing.</p>
+  Odoo account is allowed to, and this server's safety rules apply on top: Claude must show you each change and get
+  your approval first (internal notes aside), and it can delete only a few kinds of records.</p>
   <p>{e(mode)}</p>
 </div>
 {error_html}

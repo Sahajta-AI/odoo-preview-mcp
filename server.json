@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Sahajta-AI/odoo-preview-mcp",
+  "title": "Odoo (preview and approve)",
+  "description": "Work in Odoo as the signed-in user, with a preview and a signed approval before changes.",
+  "version": "0.1.1",
+  "repository": {
+    "url": "https://github.com/Sahajta-AI/odoo-preview-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/Sahajta-AI/odoo-preview-mcp",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "odoo-preview-mcp",
+      "version": "0.1.1",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "ODOO_URL", "description": "Your Odoo address, e.g. https://mycompany.odoo.com", "isRequired": true, "format": "string" },
+        { "name": "ODOO_LOGIN", "description": "Your Odoo login (e-mail)", "isRequired": true, "format": "string" },
+        { "name": "ODOO_API_KEY", "description": "Your Odoo API key (RPC scope)", "isRequired": true, "isSecret": true, "format": "string" },
+        { "name": "MCP_ACCESS_MODE", "description": "read_only (default) or read_write to show change tools", "isRequired": false, "format": "string", "default": "read_only" }
+      ]
+    }
+  ]
+}

@@ -23,8 +23,8 @@ See the top of `tests/test_live_odoo.py`. Never run them against a production da
 
 ## Rules for a change
 
-1. **Keep the safety guarantees.** Every change must keep a preview and an approval. Do not add a generic
-   delete, a way to write status fields directly, or a way to read secrets. A change that weakens a guarantee
+1. **Keep the safety guarantees.** Every path that changes Odoo data must keep its preview and signed
+   approval token. Do not add a generic delete, a new delete path, a way to write status fields directly, or a way to read secrets. A change that weakens a guarantee
    in the README will not be merged.
 2. **Add tests.** New behaviour needs a test. A bug fix needs a test that fails before the fix.
 3. **Run the full test suite** before you open a pull request: `.venv/bin/pytest`. It must pass.

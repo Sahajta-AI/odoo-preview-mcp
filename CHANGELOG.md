@@ -4,6 +4,24 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-05
+
+### Fixed
+
+- The README, `SECURITY.md`, `docs/SECURITY.md`, this changelog and the sign-in page now say only what the code
+  does. Internal notes have no preview or token. `MCP_REQUIRE_PREVIEW=false` drops the token for ordinary writes, buttons and dialogs.
+  Deleting is limited to three kinds of records, lines on draft documents and custom fields the connector added;
+  undoing a bank match is refused when a payment is linked. Error text in the audit log can quote what was asked.
+- The Odoo version claim is now: tested on Odoo 19; earlier versions ran on Odoo 18 and 20 but have not been
+  re-tested.
+
+### Added
+
+- Setup for Codex next to Claude Desktop and Claude Code in the README.
+- `AGENTS.md`: how to set up, run the tests, and the safety rules a change must keep.
+- `server.json` and publishing to the official MCP Registry as `io.github.Sahajta-AI/odoo-preview-mcp`.
+- Dependabot for Python packages and GitHub Actions, and CodeQL code scanning.
+
 ## [0.1.0] - 2026-12-05
 
 The first public release. The server was first built for one company's own Odoo and used there every day
@@ -13,16 +31,17 @@ before it was made general for any company.
 
 - Claude acts as the signed-in person, with that person's own Odoo API key, access rights and record rules.
 - Read-only by default. Change tools appear only with `MCP_ACCESS_MODE=read_write`.
-- Every change has a preview and an approval. The approval is a signed token for that exact change. It works
-  once, expires, and stops working if the records changed after the preview.
+- Changes have a preview and an approval by default. The approval is a signed token for that exact change. It
+  works once, expires, and stops working if the records changed after the preview. Internal notes have no preview
+  or token, and `MCP_REQUIRE_PREVIEW=false` drops the token for ordinary writes, buttons and dialogs.
 - Every model, field, choice value and record id is checked against the live Odoo database before anything is
   sent, with "did you mean…?" hints.
-- Almost nothing can be deleted: only never-numbered draft invoices and bills, cancelled quotations and archived
-  leads, checked with Odoo twice.
+- Deleting is limited to never-numbered draft invoices and bills, cancelled quotations and archived leads
+  (checked with Odoo twice), lines on draft documents, and custom fields the connector added.
 - Status fields cannot be written directly. Only real Odoo buttons can be pressed. Cancel, reset, archive and
   e-mail buttons are off by default.
-- Passwords, API keys, tokens and system settings are never readable. Protected areas (`ir.*`, security
-  settings, module installation) are blocked in code.
+- Passwords, API keys, tokens and system settings are never readable. Protected areas (security settings,
+  credentials, module installation) are blocked in code, and technical `ir.*` models are read-only.
 - Limits per approval, rate limits per person, and one Odoo request at a time for Odoo Online's fair-use policy.
 
 ### Features
@@ -44,8 +63,9 @@ before it was made general for any company.
 
 - Local mode for one person over stdio: `uvx odoo-preview-mcp`.
 - Company mode over HTTP with OAuth sign-in per person, on Docker or on Vercel with Redis.
-- `odoo-preview-mcp check` tests the connection; `odoo-preview-mcp usage` shows a 30-day usage report.
-- Odoo 19+ through JSON-2, older Odoo through the legacy JSON-RPC API, detected on its own.
+- `odoo-preview-mcp check` tests the connection; `odoo-preview-mcp usage` shows a usage report for the last 1 to 30 days.
+- Odoo 19+ through JSON-2, older Odoo through the legacy JSON-RPC API, detected on its own. Tested on Odoo 19.
 - About 2,300 offline tests, plus live tests against a throwaway Odoo.
 
+[0.1.1]: https://github.com/Sahajta-AI/odoo-preview-mcp/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Sahajta-AI/odoo-preview-mcp/releases/tag/v0.1.0

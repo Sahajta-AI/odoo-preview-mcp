@@ -468,7 +468,7 @@ def test_login_page_content_and_security_headers(env: Env):
     assert "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in page
     assert "name not verified" in page
     assert "claude.ai" in page  # where the person will be sent back to
-    assert "can delete almost nothing" in page
+    assert "it can delete only a few kinds of records" in page
     assert "Account Security" in page and "New API Key" in page
     assert re.search(r'<input id="api_key" name="api_key" type="password"[^>]*autocomplete="off"', page)
     assert ODOO.removeprefix("https://") in page
