@@ -190,7 +190,7 @@ class UploadLinks:
         minutes = max(1, (note["e"] - int(self._clock())) // 60)
         accepted = ",".join(f".{ext}" for ext in sorted(ALLOWED_EXTENSIONS))
         body = f"""
-<p class="eyebrow">Sahajta Odoo</p>
+<p class="eyebrow">Odoo connector</p>
 <h1>Upload files to Odoo</h1>
 <p>Choose files or a whole folder. Each file goes into Odoo for <strong>{_escape(note["l"])}</strong>, not attached
 to any record yet. Then go back to Claude and say you are done: Claude reads them and asks you before attaching

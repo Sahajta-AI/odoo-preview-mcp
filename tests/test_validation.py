@@ -10,11 +10,11 @@ import pytest
 from pydantic import ValidationError as PydanticValidationError
 
 from conftest import FakeOdoo, build_settings
-from sahajta_odoo_mcp.errors import OdooError, PolicyViolation, ValidationFailed
-from sahajta_odoo_mcp.policy import SafetyPolicy
-from sahajta_odoo_mcp.schema import REFRESH_MIN_SECONDS, SchemaCache
-from sahajta_odoo_mcp.state import MemoryState
-from sahajta_odoo_mcp.validation import (
+from odoo_preview_mcp.errors import OdooError, PolicyViolation, ValidationFailed
+from odoo_preview_mcp.policy import SafetyPolicy
+from odoo_preview_mcp.schema import REFRESH_MIN_SECONDS, SchemaCache
+from odoo_preview_mcp.state import MemoryState
+from odoo_preview_mcp.validation import (
     MAX_DOMAIN_TERMS,
     MAX_IDS_PER_COMMAND,
     MAX_VALUES_PER_RECORD,
@@ -1143,8 +1143,8 @@ async def test_templates_take_text_and_recipient_changes_only(setup_fake):
     v = make_validator(setup_fake)
     values = {
         "subject": "Your quotation {{ object.name }}", "body_html": "<p>Hello</p>", "email_to": "a@example.com",
-        "email_cc": "accounts@sahajta.com", "partner_to": "{{ object.partner_id.id }}", "use_default_to": False,
-        "reply_to": "sales@sahajta.com",
+        "email_cc": "accounts@example.com", "partner_to": "{{ object.partner_id.id }}", "use_default_to": False,
+        "reply_to": "sales@example.com",
     }
     assert await v.normalize_values("mail.template", values, mode="write", record_ids=[20]) == values
     for name, value in [("email_from", "ceo@elsewhere.example"), ("attachment_ids", [1])]:
@@ -1183,7 +1183,7 @@ async def test_existing_accounting_setup_keeps_its_rate_code_and_type(setup_fake
                                ("account.account", 50, {"code": "4001"}), ("account.journal", 60, {"code": "X"}),
                                ("account.journal", 60, {"type": "bank"})]:
         await rejected(v.normalize_values(model, values, mode="write", record_ids=[rid]),
-                       "would alter past reports and GST returns")
+                       "would alter past reports and tax returns")
     # the agreed edits pass
     assert await v.normalize_values("account.tax", {"active": False, "name": "GST 18% (old)"}, mode="write", record_ids=[1])
     assert await v.normalize_values("account.journal", {"name": "Sales India"}, mode="write", record_ids=[60])

@@ -30,7 +30,7 @@ from .policy import HARD_BLOCKED_MODELS, HARD_BLOCKED_PREFIXES
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = f"sahajta-odoo-mcp/{__version__}"
+USER_AGENT = f"odoo-preview-mcp/{__version__}"
 
 # Last line of defence, independent of the policy module: these never leave this process through call().
 _NEVER_SENT = ("unlink", "uninstall", "sudo")
@@ -41,7 +41,7 @@ _MAX_DELETE_IDS = 100
 # Custom fields and the form additions placing them: only those made through the connector (these names) are ever
 # removed, through remove_connector_views / remove_connector_field, which check the names again in Odoo.
 CONNECTOR_FIELD_PREFIX = "x_mcp_"
-CONNECTOR_VIEW_PREFIX = "sahajta_mcp."
+CONNECTOR_VIEW_PREFIX = "mcp_connector."
 # Undoing a bank match also deletes the payments linked to the bank line. It goes out only through
 # undo_bank_match(), for one bank line, whose caller (the bank unmatch tool) checks there are no payments.
 _UNDO_MATCH = ("account.bank.statement.line", "action_undo_reconciliation")
@@ -195,7 +195,7 @@ class OdooClient:
         return await self._send(model, "unlink", ids=list(ids), context=None, kwargs={})
 
     async def remove_connector_views(self, ids: list[int]) -> Any:
-        """Deletes form additions this connector made (named sahajta_mcp.*), after reading their names in Odoo."""
+        """Deletes form additions this connector made (named mcp_connector.*), after reading their names in Odoo."""
         if not (isinstance(ids, list) and 0 < len(ids) <= 20 and all(isinstance(i, int) and not isinstance(i, bool) and i > 0 for i in ids)):
             raise OdooError("refusing to remove form additions: give 1 to 20 ids", kind="access")
         rows = await self.call("ir.ui.view", "read", ids=ids, fields=["name"]) or []

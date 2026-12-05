@@ -7,8 +7,8 @@ import json
 import pytest
 
 from conftest import FakeOdoo, _f, build_settings
-from sahajta_odoo_mcp.compact import compact, dumps, expand, slim_schema
-from sahajta_odoo_mcp.server import create_stdio_server
+from odoo_preview_mcp.compact import compact, dumps, expand, slim_schema
+from odoo_preview_mcp.server import create_stdio_server
 from test_service_offline import make_service
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")

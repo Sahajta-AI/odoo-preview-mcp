@@ -15,8 +15,8 @@ import pytest
 import respx
 
 from conftest import FakeOdoo
-from sahajta_odoo_mcp import odoo_client
-from sahajta_odoo_mcp.errors import (
+from odoo_preview_mcp import odoo_client
+from odoo_preview_mcp.errors import (
     ConfirmationRequired,
     NotSent,
     OdooError,
@@ -29,7 +29,7 @@ from test_setup_edits_and_lines import odoo19
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "sahajta_odoo_mcp"
+SRC = Path(__file__).resolve().parents[1] / "src" / "odoo_preview_mcp"
 APPLIED_MAYBE = "Odoo may already have applied this change. Check before doing it again."
 
 
@@ -212,7 +212,7 @@ async def test_a_delete_with_a_lost_answer_says_it_may_have_happened_and_is_neve
 async def test_a_delete_is_not_sent_late_in_a_call(svc, fake, monkeypatch):
     from types import SimpleNamespace
 
-    from sahajta_odoo_mcp import service as service_module
+    from odoo_preview_mcp import service as service_module
 
     preview = await svc.preview_delete("account.move", [70])
     now = SimpleNamespace(t=1000.0)

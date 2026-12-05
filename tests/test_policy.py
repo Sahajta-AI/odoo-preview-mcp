@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from conftest import build_settings
-from sahajta_odoo_mcp.errors import PolicyViolation
-from sahajta_odoo_mcp.policy import (
+from odoo_preview_mcp.errors import PolicyViolation
+from odoo_preview_mcp.policy import (
     CREATE_ONLY_FIELDS,
     HARD_BLOCKED_MODELS,
     HARD_BLOCKED_PREFIXES,
@@ -722,7 +722,7 @@ def test_hard_caps_cannot_be_raised_by_environment():
 
 
 def test_safe_defaults_without_any_configuration():
-    from sahajta_odoo_mcp.config import Settings
+    from odoo_preview_mcp.config import Settings
 
     s = Settings(_env_file=None, odoo_url="https://odoo.example.com/")
     assert s.odoo_url == "https://odoo.example.com"
@@ -1004,7 +1004,7 @@ def test_existing_accounting_setup_takes_only_the_agreed_edits(model, everything
         assert everything_on.field_write_block_reason(name, meta, model=model) is None, name
     for name in UNCHANGEABLE_SETUP[model]:
         reason = everything_on.field_write_block_reason(name, {"type": "char"}, model=model)
-        assert reason and "past reports and GST returns" in reason and "can change only" in reason, name
+        assert reason and "past reports and tax returns" in reason and "can change only" in reason, name
         # creating keeps its own rules: the edit list does not limit what a new record may set
         assert everything_on.field_write_block_reason(name, {"type": "char"}, model=model, creating=True) is None, name
 

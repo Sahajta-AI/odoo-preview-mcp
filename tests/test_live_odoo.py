@@ -13,8 +13,8 @@ import uuid
 import pytest
 from mcp.client import Client
 
-from sahajta_odoo_mcp.config import Settings
-from sahajta_odoo_mcp.server import create_stdio_server
+from odoo_preview_mcp.config import Settings
+from odoo_preview_mcp.server import create_stdio_server
 
 pytestmark = [
     pytest.mark.integration,

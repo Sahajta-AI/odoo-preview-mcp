@@ -7,8 +7,8 @@ import time
 import pytest
 
 from conftest import AUDIT_FIELDS, FakeOdoo, _f
-from sahajta_odoo_mcp import uploads
-from sahajta_odoo_mcp.uploads import MAX_FILE_BYTES, UploadLinks, clean_name
+from odoo_preview_mcp import uploads
+from odoo_preview_mcp.uploads import MAX_FILE_BYTES, UploadLinks, clean_name
 from test_bad_day import make_deployment  # noqa: F401  (a fixture)
 
 PDF = b"%PDF-1.4\n" + b"x" * 2000
@@ -71,7 +71,7 @@ def test_files_dropped_on_the_page_reach_odoo_and_move_onto_their_records_after_
     path = "/upload/" + link["upload_link"].rsplit("/upload/", 1)[1]
 
     page = env.client.get(path)
-    assert page.status_code == 200 and "Upload files to Odoo" in page.text and "priya@sahajta.ai" in page.text
+    assert page.status_code == 200 and "Upload files to Odoo" in page.text and "priya@example.com" in page.text
     assert "script-src 'nonce-" in page.headers["content-security-policy"]
 
     first = env.client.post(path, content=PDF, headers={"X-File-Name": "Proposal%20Acme.pdf"})
@@ -138,7 +138,7 @@ def test_links_expire_after_an_hour_and_cannot_be_forged():
     now = [1_000_000.0]
     links = UploadLinks(secret="s" * 40, public_url="https://x.example", credentials_for_grant=None, make_client=None,
                         record=None, clock=lambda: now[0])
-    link = links.new_link("grant-1", "priya@sahajta.ai")
+    link = links.new_link("grant-1", "priya@example.com")
     token = link["upload_link"].rsplit("/", 1)[1]
     assert links._open(token)["g"] == "grant-1"
     assert links._open(token[:-4] + "abcd") is None

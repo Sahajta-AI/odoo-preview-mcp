@@ -35,7 +35,7 @@ INSTRUCTIONS = """\
 You are connected to the company's Odoo ERP, acting as the signed-in employee with their Odoo permissions.
 
 Ground rules:
-1. Never just say something is not possible. When no tool fits a request (a GST return, a file over 4 MB,
+1. Never just say something is not possible. When no tool fits a request (a tax return, a file over 4 MB,
    deleting...) or a tool refuses it, call odoo_help for that area and give the person the way: what you can do,
    what you cannot and why (one line), and the exact steps to do the rest in Odoo. When you need information
    from the person, ask for one item at a time.
@@ -85,7 +85,7 @@ own steps are in odoo_help):
 - Files from the person's computer or this chat: odoo_upload_link, then odoo_uploaded_files, odoo_read_file, and
   ONE odoo_preview_update moving them onto their records.
 - Vendor bills and the bill inbox, PDFs and other files, bank matching: odoo_help topics vendor_bills, files, bank.
-- Official accounting reports (P&L, balance sheet, trial balance, ledgers, ageing, tax/GST) for a period:
+- Official accounting reports (P&L, balance sheet, trial balance, ledgers, ageing, tax) for a period:
   odoo_report; ledgers one account or partner at a time.
 """
 
@@ -263,7 +263,7 @@ def register_tools(
         """The guide for the person, for one area of Odoo: what Claude can do here (with the tool flow), what it cannot
         and why, the exact steps to do the rest in Odoo, and what to ask the person (one item at a time). Use it
         whenever the person asks what is possible, when a request has no matching tool (e.g. a file or PDF shared in
-        the chat, a GST return, deleting), and after any refusal (refusals name their topic)."""
+        the chat, a tax return, deleting), and after any refusal (refusals name their topic)."""
         return await run(lambda s: s.guide(topic))
 
     @mcp.tool(title="List Odoo models", annotations=ToolAnnotations(title="List Odoo models", **_READ), structured_output=False)
@@ -337,7 +337,7 @@ def register_tools(
     @mcp.tool(title="Read an accounting report", annotations=ToolAnnotations(title="Read an accounting report", **_READ), structured_output=False)
     async def odoo_report(
         report: Annotated[str, Field(description="Which report: profit and loss, balance sheet, trial balance, general ledger, "
-                                                 "partner ledger, aged receivable, aged payable, or tax report (GST by tax).")],
+                                                 "partner ledger, aged receivable, aged payable, or tax report (by tax).")],
         date_to: Annotated[str, Field(description="Last day of the period, YYYY-MM-DD. Balance sheet and aged reports are as of this day.")],
         date_from: Annotated[str | None, Field(description="First day of the period, YYYY-MM-DD (not used by balance sheet and aged reports).")] = None,
         account_or_partner: Annotated[str | None, Field(description="Ledgers only, and needed there: the one account (code or name) "
@@ -347,7 +347,7 @@ def register_tools(
     ) -> str:
         """Odoo's official accounting report for a period, as Odoo computes it: report name, period, currency, the
         lines with their amounts by column, whether draft entries exist, and the link to open it in Odoo. Use it for
-        Profit and Loss, Balance Sheet, ledgers, ageing and GST/tax figures instead of adding entries up yourself.
+        Profit and Loss, Balance Sheet, ledgers, ageing and tax figures instead of adding entries up yourself.
         Never a file: to download PDF or Excel, the person opens the link."""
         return await run(lambda s: s.report(report, date_from, date_to, account_or_partner, unfold), model="account.report")
 

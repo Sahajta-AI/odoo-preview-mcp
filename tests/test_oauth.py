@@ -29,13 +29,13 @@ from starlette.testclient import TestClient
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from sahajta_odoo_mcp.config import Settings
-from sahajta_odoo_mcp.errors import OdooError
-from sahajta_odoo_mcp.oauth import OAuthComponents, build_oauth
-from sahajta_odoo_mcp.oauth.admin import main as admin_main
-from sahajta_odoo_mcp.oauth.login_page import GENERIC_FAILURE, IP_LIMITED, PORTAL_FAILURE
-from sahajta_odoo_mcp.oauth.redis_store import RedisOAuthStore
-from sahajta_odoo_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, OAuthStore
+from odoo_preview_mcp.config import Settings
+from odoo_preview_mcp.errors import OdooError
+from odoo_preview_mcp.oauth import OAuthComponents, build_oauth
+from odoo_preview_mcp.oauth.admin import main as admin_main
+from odoo_preview_mcp.oauth.login_page import GENERIC_FAILURE, IP_LIMITED, PORTAL_FAILURE
+from odoo_preview_mcp.oauth.redis_store import RedisOAuthStore
+from odoo_preview_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, OAuthStore
 
 PUBLIC = "https://mcp.example.com"
 RESOURCE = f"{PUBLIC}/mcp"
@@ -50,9 +50,9 @@ PORTAL_KEY = "1234567890abcdef1234567890abcdef12345678"
 UNKNOWN_KEY = "0000000000000000000000000000000000000000"
 
 USERS = {
-    PRIYA_KEY: {"id": 7, "login": "priya@sahajta.ai", "name": "Priya", "share": False, "company_id": [1, "Sahajta AI"]},
-    RAVI_KEY: {"id": 8, "login": "ravi@sahajta.ai", "name": "Ravi", "share": False, "company_id": [1, "Sahajta AI"]},
-    PORTAL_KEY: {"id": 9, "login": "customer@example.com", "name": "Customer", "share": True, "company_id": [1, "Sahajta AI"]},
+    PRIYA_KEY: {"id": 7, "login": "priya@example.com", "name": "Priya", "share": False, "company_id": [1, "Example Co"]},
+    RAVI_KEY: {"id": 8, "login": "ravi@example.com", "name": "Ravi", "share": False, "company_id": [1, "Example Co"]},
+    PORTAL_KEY: {"id": 9, "login": "customer@example.com", "name": "Customer", "share": True, "company_id": [1, "Example Co"]},
 }
 UNAUTHORIZED = {"name": "werkzeug.exceptions.Unauthorized", "message": "Invalid apikey"}
 
@@ -121,7 +121,7 @@ class Env:
 def make_settings(tmp_path: Path, **overrides) -> Settings:
     values = {
         "odoo_url": ODOO,
-        "odoo_db": "sahajta",
+        "odoo_db": "mycompany",
         "odoo_protocol": "json2",
         "mcp_public_url": PUBLIC,
         "mcp_secret": SECRET,
@@ -253,7 +253,7 @@ def start_login(env: Env, client_id: str, redirect_uri: str, challenge: str, sta
 
 
 def submit(
-    env: Env, form: LoginForm, login: str = "priya@sahajta.ai", api_key: str = PRIYA_KEY, csrf: str | None = None
+    env: Env, form: LoginForm, login: str = "priya@example.com", api_key: str = PRIYA_KEY, csrf: str | None = None
 ) -> httpx.Response:
     data = {"request": form.request_id, "csrf": form.csrf if csrf is None else csrf, "login": login, "api_key": api_key}
     return env.client.post("/oauth/login", data=data)
@@ -274,7 +274,7 @@ def sign_in(
     client_id: str,
     redirect_uri: str = CLAUDE_CALLBACK,
     *,
-    login: str = "priya@sahajta.ai",
+    login: str = "priya@example.com",
     api_key: str = PRIYA_KEY,
 ) -> tuple[str, str]:
     verifier, challenge = pkce()
@@ -443,18 +443,18 @@ def test_full_flow_issues_tokens_bound_to_the_odoo_user(env: Env):
     assert access.scopes == ["odoo"]
     assert access.resource == RESOURCE
     assert access.subject == "7"
-    assert access.claims["login"] == "priya@sahajta.ai"
+    assert access.claims["login"] == "priya@example.com"
     assert access.claims["iss"] == PUBLIC
     assert access.claims["grant_id"]
     assert access.expires_at and access.expires_at > time.time() + 3500
 
     creds = env.oauth.credentials_for(access)
-    assert (creds.url, creds.db, creds.login, creds.api_key) == (ODOO, "sahajta", "priya@sahajta.ai", PRIYA_KEY)
+    assert (creds.url, creds.db, creds.login, creds.api_key) == (ODOO, "mycompany", "priya@example.com", PRIYA_KEY)
 
     # And through the real MCP endpoint, the tool sees the same person.
     response = call_whoami(env, tokens["access_token"])
     assert response.status_code == 200, response.text
-    assert response.json()["result"]["content"][0]["text"] == f"priya@sahajta.ai|sahajta|{ODOO}|7"
+    assert response.json()["result"]["content"][0]["text"] == f"priya@example.com|mycompany|{ODOO}|7"
 
 
 def test_login_page_content_and_security_headers(env: Env):
@@ -463,12 +463,12 @@ def test_login_page_content_and_security_headers(env: Env):
     form = start_login(env, client_id, CLAUDE_CALLBACK, challenge)
     page, headers = form.html, form.response.headers
 
-    assert "<title>Connect Claude to Sahajta Odoo</title>" in page
+    assert "<title>Connect Claude to Odoo</title>" in page
     assert "<script>" not in page
     assert "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in page
     assert "name not verified" in page
     assert "claude.ai" in page  # where the person will be sent back to
-    assert "it can never delete records" in page
+    assert "can delete almost nothing" in page
     assert "Account Security" in page and "New API Key" in page
     assert re.search(r'<input id="api_key" name="api_key" type="password"[^>]*autocomplete="off"', page)
     assert ODOO.removeprefix("https://") in page
@@ -484,7 +484,7 @@ def test_login_page_content_and_security_headers(env: Env):
     assert headers["cache-control"] == "no-store"
     assert headers["x-content-type-options"] == "nosniff"
     cookie = headers["set-cookie"].lower()
-    assert cookie.startswith("__host-sahajta-oauth=")
+    assert cookie.startswith("__host-odoo-mcp-oauth=")
     assert "httponly" in cookie and "secure" in cookie and "samesite=strict" in cookie and "path=/" in cookie
 
 
@@ -522,7 +522,7 @@ def test_code_reuse_fails_and_revokes_the_grant(env: Env):
     # RFC 6749 4.1.2: tokens issued from a replayed code are revoked.
     assert call_whoami(env, first.json()["access_token"]).status_code == 401
     assert refresh(env, client_id, first.json()["refresh_token"]).status_code == 400
-    assert env.signouts == [("priya@sahajta.ai", "authorization code reused")]
+    assert env.signouts == [("priya@example.com", "authorization code reused")]
 
 
 def test_expired_code_is_rejected(env: Env):
@@ -575,14 +575,14 @@ def test_wrong_key_rerenders_the_form_with_a_generic_error(env: Env):
     _, challenge = pkce()
     form = start_login(env, client_id, CLAUDE_CALLBACK, challenge)
 
-    wrong_key = submit(env, form, "priya@sahajta.ai", UNKNOWN_KEY)
-    unknown_login = submit(env, form, "nobody@sahajta.ai", UNKNOWN_KEY)
+    wrong_key = submit(env, form, "priya@example.com", UNKNOWN_KEY)
+    unknown_login = submit(env, form, "nobody@example.com", UNKNOWN_KEY)
     for response in (wrong_key, unknown_login):
         assert response.status_code == 400
         assert error_banner(response.text) == GENERIC_FAILURE
         assert UNKNOWN_KEY not in response.text
         assert response.headers["cache-control"] == "no-store"
-    assert 'value="priya@sahajta.ai"' in wrong_key.text
+    assert 'value="priya@example.com"' in wrong_key.text
     # The form keeps working after a failure.
     code_from(submit(env, form), CLAUDE_CALLBACK)
 
@@ -591,7 +591,7 @@ def test_key_belonging_to_another_login_is_rejected(env: Env):
     client_id = register_client_id(env)
     _, challenge = pkce()
     form = start_login(env, client_id, CLAUDE_CALLBACK, challenge)
-    response = submit(env, form, "priya@sahajta.ai", RAVI_KEY)
+    response = submit(env, form, "priya@example.com", RAVI_KEY)
     assert response.status_code == 400
     assert error_banner(response.text) == GENERIC_FAILURE
     assert grant_rows(env) == []
@@ -608,14 +608,14 @@ def test_portal_user_is_rejected(env: Env):
 
 
 def test_login_domain_allowlist(make_env: Callable[..., Env]):
-    env = make_env(mcp_allowed_login_domains=["sahajta.ai"])
+    env = make_env(mcp_allowed_login_domains=["example.com"])
     client_id = register_client_id(env)
     _, challenge = pkce()
     form = start_login(env, client_id, CLAUDE_CALLBACK, challenge)
 
-    response = submit(env, form, "customer@example.com", PORTAL_KEY)
+    response = submit(env, form, "customer@other.example", PORTAL_KEY)
     assert response.status_code == 400
-    assert "@sahajta.ai" in error_banner(response.text)
+    assert "@example.com" in error_banner(response.text)
     assert env.odoo.context_get.call_count == 0  # refused before contacting Odoo
     code_from(submit(env, form), CLAUDE_CALLBACK)
 
@@ -709,7 +709,7 @@ def test_refresh_rotates_and_replay_revokes_the_grant(env: Env):
     assert refresh(env, client_id, second["refresh_token"]).status_code == 400
     [(login, revoked_at, reason, key_wiped)] = grant_rows(env)
     assert revoked_at is not None and reason == "refresh token reused" and key_wiped
-    assert env.signouts == [("priya@sahajta.ai", "refresh token reused")]
+    assert env.signouts == [("priya@example.com", "refresh token reused")]
 
 
 def test_refresh_token_reused_within_the_grace_window_gets_new_tokens(env: Env, caplog: pytest.LogCaptureFixture):
@@ -717,7 +717,7 @@ def test_refresh_token_reused_within_the_grace_window_gets_new_tokens(env: Env, 
     client_id, first = connect(env)
     second = refresh(env, client_id, first["refresh_token"]).json()
     advance_clock(env, REFRESH_REUSE_GRACE_SECONDS - 5)
-    with caplog.at_level(logging.INFO, logger="sahajta_odoo_mcp.oauth.provider"):
+    with caplog.at_level(logging.INFO, logger="odoo_preview_mcp.oauth.provider"):
         retry = refresh(env, client_id, first["refresh_token"])
     assert retry.status_code == 200, retry.text
     third = retry.json()
@@ -759,7 +759,7 @@ def test_refresh_revokes_the_grant_when_odoo_rejects_the_key(env: Env):
     assert call_whoami(env, tokens["access_token"]).status_code == 401
     [(_, revoked_at, reason, key_wiped)] = grant_rows(env)
     assert revoked_at is not None and "Odoo rejected" in reason and key_wiped
-    assert env.signouts == [("priya@sahajta.ai", "Odoo rejected the API key")]
+    assert env.signouts == [("priya@example.com", "Odoo rejected the API key")]
 
 
 def test_refresh_during_odoo_outage_is_temporary(env: Env):
@@ -785,7 +785,7 @@ def test_revocation_endpoint_revokes_the_grant(env: Env):
     with pytest.raises(OdooError) as excinfo:
         env.oauth.credentials_for(access)
     assert excinfo.value.kind == "auth"
-    assert env.signouts == [("priya@sahajta.ai", "revoked by the client")]
+    assert env.signouts == [("priya@example.com", "revoked by the client")]
 
 
 def test_revocation_with_refresh_token(env: Env):
@@ -821,7 +821,7 @@ def test_setting_odoo_db_later_keeps_existing_sign_ins(make_env: Callable[..., E
     """JSON-2 needs no database name; an operator adding ODOO_DB later must not sign everyone out."""
     env = make_env(odoo_db=None)
     client_id, tokens = connect(env)
-    later = build_oauth(make_settings(env.data_dir.parent, odoo_db="sahajta"), httpx.AsyncClient())
+    later = build_oauth(make_settings(env.data_dir.parent, odoo_db="mycompany"), httpx.AsyncClient())
     try:
         access = asyncio.run(later.token_verifier.verify_token(tokens["access_token"]))
         assert access is not None
@@ -853,7 +853,7 @@ def test_expired_grants_are_reported_as_sign_outs(env: Env):
     env.oauth.provider.purge(time.time() + env.settings.mcp_refresh_token_ttl_seconds + 1)
     [(_, revoked_at, reason, key_wiped)] = grant_rows(env)
     assert revoked_at is not None and reason == "expired" and key_wiped
-    assert env.signouts == [("priya@sahajta.ai", "expired")]
+    assert env.signouts == [("priya@example.com", "expired")]
 
 
 def test_start_up_purge_failure_does_not_stop_the_server(
@@ -864,7 +864,7 @@ def test_start_up_purge_failure_does_not_stop_the_server(
 
     monkeypatch.setattr(OAuthStore, "purge", store_down)
     monkeypatch.setattr(RedisOAuthStore, "purge", store_down)
-    with caplog.at_level(logging.ERROR, logger="sahajta_odoo_mcp.oauth.provider"):
+    with caplog.at_level(logging.ERROR, logger="odoo_preview_mcp.oauth.provider"):
         oauth = build_oauth(make_settings(tmp_path), httpx.AsyncClient())
     try:
         assert "Purging expired OAuth records failed" in caplog.text
@@ -964,7 +964,7 @@ def test_secrets_never_stored_in_plaintext(env: Env):
     raw = b"".join(p.read_bytes() for p in env.data_dir.iterdir() if p.is_file())
     for secret in (PRIYA_KEY, tokens["access_token"], tokens["refresh_token"], rotated["access_token"], rotated["refresh_token"]):
         assert secret.encode() not in raw
-    assert b"priya@sahajta.ai" in raw  # sanity check: the file really holds the grant
+    assert b"priya@example.com" in raw  # sanity check: the file really holds the grant
 
 
 def test_data_files_are_private(env: Env):
@@ -1001,14 +1001,14 @@ def test_admin_cli_lists_and_revokes(env: Env, capsys: pytest.CaptureFixture[str
 
     assert admin_main(["list"], settings=env.settings) == 0
     listing = capsys.readouterr().out
-    assert "priya@sahajta.ai" in listing and "Priya" in listing and "Claude" in listing
+    assert "priya@example.com" in listing and "Priya" in listing and "Claude" in listing
     assert PRIYA_KEY not in listing and tokens["access_token"] not in listing
 
     assert admin_main(["revoke-all"], settings=env.settings) == 1  # needs --yes
     capsys.readouterr()
     assert call_whoami(env, tokens["access_token"]).status_code == 200
 
-    assert admin_main(["revoke", "--login", "PRIYA@sahajta.ai"], settings=env.settings) == 0
+    assert admin_main(["revoke", "--login", "PRIYA@example.com"], settings=env.settings) == 0
     assert "Revoked 1" in capsys.readouterr().out
     assert call_whoami(env, tokens["access_token"]).status_code == 401
 
@@ -1065,6 +1065,6 @@ def test_another_clients_token_cannot_be_revoked(env: Env):
 
 
 def test_grant_ids_never_look_like_command_line_options(env: Env):
-    # `python -m sahajta_odoo_mcp.oauth.admin revoke --grant <id>` must accept every id, so none may start with "-"
+    # `python -m odoo_preview_mcp.oauth.admin revoke --grant <id>` must accept every id, so none may start with "-"
     _, tokens = connect(env)
     assert re.fullmatch(r"[0-9a-f]{32}", verify(env, tokens["access_token"]).claims["grant_id"])

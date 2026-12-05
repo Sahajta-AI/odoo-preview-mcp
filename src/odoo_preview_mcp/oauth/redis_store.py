@@ -180,7 +180,7 @@ def _float(value: str | None) -> float | None:
 
 
 class RedisOAuthStore:
-    def __init__(self, url: str, *, prefix: str = "sahajta-odoo-mcp:", client: redis.Redis | None = None):
+    def __init__(self, url: str, *, prefix: str = "odoo-preview-mcp:", client: redis.Redis | None = None):
         self.prefix = prefix
         self._r = client or redis.Redis.from_url(
             url, decode_responses=True, socket_timeout=2, socket_connect_timeout=2, health_check_interval=30

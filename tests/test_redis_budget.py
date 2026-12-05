@@ -12,7 +12,7 @@ from collections import Counter
 
 import pytest
 
-from sahajta_odoo_mcp.oauth.redis_store import RedisOAuthStore
+from odoo_preview_mcp.oauth.redis_store import RedisOAuthStore
 from test_bad_day import FlakyRedis, make_deployment  # noqa: F401  (make_deployment is a fixture)
 
 # A tool call's own commands (sign-in check, rate limit, usage history, caches), scripts counted once.

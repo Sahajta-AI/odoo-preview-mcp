@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import AUDIT_FIELDS, FakeOdoo, _f, add_setup_models
-from sahajta_odoo_mcp.errors import OdooMCPError, PolicyViolation, ValidationFailed
+from odoo_preview_mcp.errors import OdooMCPError, PolicyViolation, ValidationFailed
 from test_service_offline import make_service
 
 
@@ -29,13 +29,13 @@ async def test_analytic_distribution_is_shown_in_plain_words(fake):
 
 
 async def test_refusals_name_the_configured_admin(fake):
-    svc = make_service(fake, mcp_access_mode="read_only", mcp_admin_contact="Pranamya")
-    with pytest.raises(OdooMCPError, match="ask Pranamya"):
+    svc = make_service(fake, mcp_access_mode="read_only", mcp_admin_contact="Sam")
+    with pytest.raises(OdooMCPError, match="ask Sam"):
         await svc.preview_update("crm.lead", [100], {"name": "x"}, None)
 
 
 async def test_saving_settings_that_would_install_an_app_is_refused(fake):
-    fake.records["res.config.settings"] = {70: {"company_id": [1, "Sahajta"], "module_crm": True}}
+    fake.records["res.config.settings"] = {70: {"company_id": [1, "Example Co"], "module_crm": True}}
     fake.defaults["res.config.settings"] = {"module_crm": False}  # CRM is not installed today
     svc = make_service(fake, mcp_access_mode="read_write")
     with pytest.raises(PolicyViolation, match="install or remove an app"):
@@ -43,7 +43,7 @@ async def test_saving_settings_that_would_install_an_app_is_refused(fake):
 
 
 async def test_saving_settings_that_leave_apps_alone_is_allowed(fake):
-    fake.records["res.config.settings"] = {70: {"company_id": [1, "Sahajta"], "module_crm": True}}
+    fake.records["res.config.settings"] = {70: {"company_id": [1, "Example Co"], "module_crm": True}}
     fake.defaults["res.config.settings"] = {"module_crm": True}
     svc = make_service(fake, mcp_access_mode="read_write")
     preview = await svc.preview_action("res.config.settings", [70], "execute", None)
@@ -91,5 +91,5 @@ async def test_a_tax_rate_stays_unchangeable(fake):
     svc = make_service(fake, mcp_access_mode="read_write")
     fake.schema["account.tax"]["amount"] = {"type": "float", "string": "Amount", "store": True}
     fake.records["account.tax"] = {1: {"name": "GST 18%", "amount": 18.0}}
-    with pytest.raises(ValidationFailed, match="past reports and GST returns"):
+    with pytest.raises(ValidationFailed, match="past reports and tax returns"):
         await svc.preview_update("account.tax", [1], {"amount": 12.0}, None)

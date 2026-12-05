@@ -12,15 +12,15 @@ from pydantic import AnyUrl
 from starlette.requests import Request
 
 from mcp.shared.auth import InvalidRedirectUriError
-from sahajta_odoo_mcp.config import DEFAULT_REDIRECT_URIS, Settings
-from sahajta_odoo_mcp.oauth import public_base_url
-from sahajta_odoo_mcp.oauth.cimd import CIMDResolver
-from sahajta_odoo_mcp.oauth.clients import OdooOAuthClient, is_redirect_allowed, redirect_uri_matches
-from sahajta_odoo_mcp.oauth.crypto import CsrfSigner, DecryptionError, Sealer, hash_token
-from sahajta_odoo_mcp.oauth.limits import SlidingWindow, client_ip
-from sahajta_odoo_mcp.oauth.login_page import _csp_origin
-from sahajta_odoo_mcp.oauth.provider import OdooAuthProvider, normalise_url
-from sahajta_odoo_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, Grant, NewTokens, OAuthStore, PendingAuthorization
+from odoo_preview_mcp.config import DEFAULT_REDIRECT_URIS, Settings
+from odoo_preview_mcp.oauth import public_base_url
+from odoo_preview_mcp.oauth.cimd import CIMDResolver
+from odoo_preview_mcp.oauth.clients import OdooOAuthClient, is_redirect_allowed, redirect_uri_matches
+from odoo_preview_mcp.oauth.crypto import CsrfSigner, DecryptionError, Sealer, hash_token
+from odoo_preview_mcp.oauth.limits import SlidingWindow, client_ip
+from odoo_preview_mcp.oauth.login_page import _csp_origin
+from odoo_preview_mcp.oauth.provider import OdooAuthProvider, normalise_url
+from odoo_preview_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, Grant, NewTokens, OAuthStore, PendingAuthorization
 
 SECRET = "unit-test-secret-" + "q" * 23
 
@@ -236,10 +236,10 @@ def _grant(now: float, grant_id: str = "g1") -> Grant:
         client_id="c",
         client_name="Claude",
         odoo_uid=7,
-        login="priya@sahajta.ai",
+        login="priya@example.com",
         display_name="Priya",
         odoo_url="https://odoo.example.com",
-        odoo_db="sahajta",
+        odoo_db="mycompany",
         api_key_enc=b"ciphertext",
         scopes="odoo",
         resource="https://mcp.example.com/mcp",
@@ -322,13 +322,13 @@ def test_store_refresh_rotation_grace_and_replay(tmp_path: Path):
 @pytest.mark.parametrize(
     ("grant_url", "grant_db", "protocol", "settings_db", "same"),
     [
-        ("https://odoo.example.com", None, "json2", "sahajta", True),  # ODOO_DB added later
-        ("https://odoo.example.com", "sahajta", "json2", None, True),
+        ("https://odoo.example.com", None, "json2", "mycompany", True),  # ODOO_DB added later
+        ("https://odoo.example.com", "mycompany", "json2", None, True),
         ("https://odoo.example.com", "old", "auto", "new", True),
-        ("https://odoo.example.com", None, "jsonrpc", "sahajta", True),
-        ("https://odoo.example.com", "sahajta", "jsonrpc", "sahajta", True),
+        ("https://odoo.example.com", None, "jsonrpc", "mycompany", True),
+        ("https://odoo.example.com", "mycompany", "jsonrpc", "mycompany", True),
         ("https://odoo.example.com", "old", "jsonrpc", "new", False),
-        ("https://other.example.com", "sahajta", "json2", "sahajta", False),
+        ("https://other.example.com", "mycompany", "json2", "mycompany", False),
         ("https://other.example.com", None, "jsonrpc", None, False),
     ],
 )

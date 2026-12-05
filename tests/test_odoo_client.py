@@ -13,9 +13,9 @@ import httpx
 import pytest
 import respx
 
-from sahajta_odoo_mcp import deadline, odoo_client
-from sahajta_odoo_mcp.errors import OdooError
-from sahajta_odoo_mcp.odoo_client import OdooClient, OdooCredentials, new_http_client
+from odoo_preview_mcp import deadline, odoo_client
+from odoo_preview_mcp.errors import OdooError
+from odoo_preview_mcp.odoo_client import OdooClient, OdooCredentials, new_http_client
 
 URL = "https://odoo.example.com"
 KEY = "s3cr3t-api-key-0123456789abcdef"
@@ -125,7 +125,7 @@ async def test_json2_request_shape(router):
     assert request.headers["authorization"] == f"bearer {KEY}"
     assert request.headers["x-odoo-database"] == "testdb"
     assert request.headers["content-type"].startswith("application/json")
-    assert request.headers["user-agent"].startswith("sahajta-odoo-mcp/")
+    assert request.headers["user-agent"].startswith("odoo-preview-mcp/")
     assert "cookie" not in request.headers
     assert body_of(request) == {
         "domain": [["is_company", "=", True]],
@@ -862,7 +862,7 @@ def test_new_http_client_does_not_follow_redirects():
 def mock_identity(router, *, ctx=None, user=None, version_status=200):
     ctx = {"uid": 7, "tz": "Asia/Kolkata", "lang": "en_IN"} if ctx is None else ctx
     user = user if user is not None else [
-        {"id": 7, "login": " AI.Tester@Example.com ", "name": "AI Tester", "share": False, "company_id": [1, "Sahajta"]}
+        {"id": 7, "login": " AI.Tester@Example.com ", "name": "AI Tester", "share": False, "company_id": [1, "Example Co"]}
     ]
     routes = {
         "context_get": router.post("/json/2/res.users/context_get").mock(return_value=httpx.Response(200, json=ctx)),
@@ -883,7 +883,7 @@ async def test_identity_reads_the_user_once_and_caches(router):
     assert again is identity
     assert identity.uid == 7 and identity.name == "AI Tester"
     assert identity.tz == "Asia/Kolkata" and identity.lang == "en_IN"
-    assert identity.company_id == 1 and identity.company_name == "Sahajta"
+    assert identity.company_id == 1 and identity.company_name == "Example Co"
     assert identity.is_internal_user is True
     assert identity.server_version == "19.0+e" and identity.protocol == "json2"
     assert routes["context_get"].call_count == 1 and routes["read"].call_count == 1

@@ -48,18 +48,18 @@ import respx
 from redis.commands.core import Script
 from starlette.testclient import TestClient
 
-import sahajta_odoo_mcp.oauth as oauth_package
+import odoo_preview_mcp.oauth as oauth_package
 from conftest import FakeOdoo as Records
-from sahajta_odoo_mcp import deadline as deadline_module
-from sahajta_odoo_mcp import odoo_client
-from sahajta_odoo_mcp import server as server_module
-from sahajta_odoo_mcp import service as service_module
-from sahajta_odoo_mcp import tools as tools_module
-from sahajta_odoo_mcp.compact import expand
-from sahajta_odoo_mcp.config import Settings
-from sahajta_odoo_mcp.oauth.redis_store import RedisOAuthStore
-from sahajta_odoo_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, OAuthStore
-from sahajta_odoo_mcp.server import create_http_app
+from odoo_preview_mcp import deadline as deadline_module
+from odoo_preview_mcp import odoo_client
+from odoo_preview_mcp import server as server_module
+from odoo_preview_mcp import service as service_module
+from odoo_preview_mcp import tools as tools_module
+from odoo_preview_mcp.compact import expand
+from odoo_preview_mcp.config import Settings
+from odoo_preview_mcp.oauth.redis_store import RedisOAuthStore
+from odoo_preview_mcp.oauth.store import REFRESH_REUSE_GRACE_SECONDS, OAuthStore
+from odoo_preview_mcp.server import create_http_app
 from test_oauth import ODOO, PRIYA_KEY, PUBLIC, SECRET, UNAUTHORIZED, USERS, connect, refresh
 
 BACKENDS = ["sqlite", "redis"]
@@ -254,7 +254,7 @@ class BadDayOdoo:
         if fault == "connect":
             raise rng.choice((httpx.ConnectError, httpx.ConnectTimeout))("connection refused", request=request)
         if fault == "500-html":  # a debug page echoing the request, API key included
-            return httpx.Response(500, text=f"<html><pre>Authorization: bearer {key}\nX-Odoo-Database: sahajta</pre></html>")
+            return httpx.Response(500, text=f"<html><pre>Authorization: bearer {key}\nX-Odoo-Database: mycompany</pre></html>")
         if fault == "500":  # Odoo gave up on a serialization conflict and rolled back
             return httpx.Response(500, json={"name": "psycopg2.errors.SerializationFailure", "message": "could not serialize access"})
         if fault == "503":
@@ -409,7 +409,7 @@ class Deployment:
     @property
     def settings(self) -> Settings:
         values = dict(
-            odoo_url=ODOO, odoo_db="sahajta", odoo_protocol="json2", mcp_public_url=PUBLIC, mcp_secret=SECRET,
+            odoo_url=ODOO, odoo_db="mycompany", odoo_protocol="json2", mcp_public_url=PUBLIC, mcp_secret=SECRET,
             mcp_data_dir=str(self.tmp_path / "data"), mcp_access_mode="read_write", mcp_allow_outbound_messages=True,
             mcp_reads_per_minute=10_000, mcp_writes_per_minute=10_000, mcp_audit_log_file=str(self.tmp_path / "audit.jsonl"),
         )
@@ -653,7 +653,7 @@ class Watch:
         data, records = expand(json.loads(result.text)), self.env.odoo.records.records
         lead = records["crm.lead"][100]
         if result.tool == "odoo_whoami":
-            assert data["user"]["login"] == "priya@sahajta.ai"
+            assert data["user"]["login"] == "priya@example.com"
         elif result.tool == "odoo_read":
             [row] = data["records"]
             assert (row["name"], row["expected_revenue"]) == (lead["name"], lead["expected_revenue"]), row

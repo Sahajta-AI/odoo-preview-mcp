@@ -36,22 +36,22 @@ from mcp.server.mcpserver import MCPServer
 from mcp.shared.exceptions import MCPError
 from mcp.types import METHOD_NOT_FOUND
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
-from sahajta_odoo_mcp import odoo_client
-from sahajta_odoo_mcp import server as server_module
-from sahajta_odoo_mcp import state as state_module
-from sahajta_odoo_mcp.config import Settings
-from sahajta_odoo_mcp.errors import ValidationFailed
-from sahajta_odoo_mcp.odoo_client import OdooClient, OdooCredentials
-from sahajta_odoo_mcp.schema import FIELD_ATTRIBUTES, SchemaCache
-from sahajta_odoo_mcp.server import _NoListenStream, create_http_app, create_stdio_server
-from sahajta_odoo_mcp.state import MemoryState, RedisState
+from odoo_preview_mcp import odoo_client
+from odoo_preview_mcp import server as server_module
+from odoo_preview_mcp import state as state_module
+from odoo_preview_mcp.config import Settings
+from odoo_preview_mcp.errors import ValidationFailed
+from odoo_preview_mcp.odoo_client import OdooClient, OdooCredentials
+from odoo_preview_mcp.schema import FIELD_ATTRIBUTES, SchemaCache
+from odoo_preview_mcp.server import _NoListenStream, create_http_app, create_stdio_server
+from odoo_preview_mcp.state import MemoryState, RedisState
 from test_oauth import FakeOdoo as OAuthFakeOdoo
 from test_oauth import connect as oauth_connect
 
 URL = "https://odoo.example.com"
 DB = "testdb"
 PUBLIC = "https://mcp.example.com"
-PREFIX = "sahajta-odoo-mcp:"
+PREFIX = "odoo-preview-mcp:"
 LOGIN = "ai.tester@example.com"
 KEY_A = "key-of-user-a-0123456789abcdef0123"
 KEY_B = "key-of-user-b-fedcba9876543210fedc"
@@ -65,11 +65,11 @@ FIELDS_BY_KEY = {
 USERS = {
     KEY_A: {
         "ctx": {"uid": 7, "tz": "Asia/Kolkata", "lang": "en_IN"},
-        "row": {"id": 7, "login": LOGIN, "name": "AI Tester", "share": False, "company_id": [1, "Sahajta"]},
+        "row": {"id": 7, "login": LOGIN, "name": "AI Tester", "share": False, "company_id": [1, "Example Co"]},
     },
     KEY_B: {
         "ctx": {"uid": 8, "tz": "Europe/Berlin", "lang": "de_DE"},
-        "row": {"id": 8, "login": "other@example.com", "name": "Other", "share": False, "company_id": [1, "Sahajta"]},
+        "row": {"id": 8, "login": "other@example.com", "name": "Other", "share": False, "company_id": [1, "Example Co"]},
     },
 }
 
@@ -774,8 +774,8 @@ def test_http_server_does_not_serve_subscriptions_listen(tmp_path, monkeypatch):
     built: list[MCPServer] = []
     original = server_module._new_server
 
-    def spy(**kwargs):
-        built.append(original(**kwargs))
+    def spy(*args, **kwargs):
+        built.append(original(*args, **kwargs))
         return built[-1]
 
     monkeypatch.setattr(server_module, "_new_server", spy)
@@ -832,7 +832,7 @@ def call_tool(client: TestClient, access_token: str, name: str, arguments: dict)
 
 
 def test_http_connector_instances_share_identity_and_schema_through_redis(tmp_path, shared_redis):
-    settings = http_settings(tmp_path, odoo_db="sahajta", mcp_redis_url="redis://fake:6379")
+    settings = http_settings(tmp_path, odoo_db="mycompany", mcp_redis_url="redis://fake:6379")
     with respx.mock(assert_all_called=False, assert_all_mocked=True) as router:
         odoo = OAuthFakeOdoo(router)  # context_get, read and /web/version, keyed by API key
         fields_get = router.post(f"{URL}/json/2/crm.lead/fields_get").mock(

@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import AUDIT_FIELDS, FakeOdoo, _f, add_setup_models
-from sahajta_odoo_mcp.errors import ConfirmationRequired, PolicyViolation, ValidationFailed
+from odoo_preview_mcp.errors import ConfirmationRequired, PolicyViolation, ValidationFailed
 from test_service_offline import changes, make_service
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -182,7 +182,7 @@ async def test_an_account_takes_only_account_tags(svc, fake):
 @pytest.mark.parametrize("values", [{"code": "400001"}, {"account_type": "expense"}, {"currency_id": 1},
                                     {"reconcile": True}])
 async def test_an_accounts_code_type_currency_and_reconcile_stay(svc, fake, values):
-    with pytest.raises(ValidationFailed, match="past reports and GST returns"):
+    with pytest.raises(ValidationFailed, match="past reports and tax returns"):
         await svc.preview_update("account.account", [50], values, None)
 
 
@@ -221,7 +221,7 @@ async def test_archiving_setup_still_needs_the_archive_switch(fake):
 
 async def test_a_tax_is_switched_off_and_on_and_the_preview_says_what_it_affects(svc, fake):
     off = await apply(svc, "account.tax", [1], {"active": False})
-    assert "stop adding it to new lines" in str(off["warnings"]) and "GST returns do not change" in str(off["warnings"])
+    assert "stop adding it to new lines" in str(off["warnings"]) and "tax returns do not change" in str(off["warnings"])
     on = await apply(svc, "account.tax", [1], {"active": True})
     assert "use it again" in str(on["warnings"])
     assert [c.kwargs["vals"] for c in fake.calls_to("write")] == [{"active": False}, {"active": True}]
@@ -238,7 +238,7 @@ async def test_a_taxs_texts_change(svc, fake):
      {"invoice_repartition_line_ids": [{"repartition_type": "base", "document_type": "invoice", "factor_percent": 100}]}],
 )
 async def test_a_taxs_rate_computation_accounts_and_group_stay(svc, fake, values):
-    with pytest.raises(ValidationFailed, match="past reports and GST returns"):
+    with pytest.raises(ValidationFailed, match="past reports and tax returns"):
         await svc.preview_update("account.tax", [1], values, None)
     assert changes(fake) == []
 
@@ -269,7 +269,7 @@ async def test_an_account_mapping_line_is_not_removed_and_other_fields_stay(svc,
     with pytest.raises(ValidationFailed, match="delete or detach"):
         await svc.preview_update("account.fiscal.position", [2], {"account_ids": [[2, 80, 0]]}, None)
     for values in ({"foreign_vat": "29ABCDE1234F1Z5"}, {"note": "x"}, {"active": False}):
-        with pytest.raises(ValidationFailed, match="past reports and GST returns"):
+        with pytest.raises(ValidationFailed, match="past reports and tax returns"):
             await svc.preview_update("account.fiscal.position", [2], values, None)
     assert changes(fake) == []
 
@@ -285,7 +285,7 @@ async def test_a_journal_is_renamed_and_reordered(svc, fake):
 
 @pytest.mark.parametrize("values", [{"code": "SAL"}, {"type": "general"}, {"default_account_id": 51}, {"active": False}])
 async def test_a_journals_code_type_and_accounts_stay(svc, fake, values):
-    with pytest.raises(ValidationFailed, match="past reports and GST returns"):
+    with pytest.raises(ValidationFailed, match="past reports and tax returns"):
         await svc.preview_update("account.journal", [60], values, None)
 
 

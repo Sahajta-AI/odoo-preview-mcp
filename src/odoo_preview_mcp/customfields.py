@@ -3,7 +3,7 @@ form (optionally shown only when a condition holds), and remove both again.
 
 This is not Studio. The connector writes the field definition and a small form addition itself, from a few plain
 choices; Claude never sends screen code, so no form can be edited freely. Only what this connector made can be
-removed: fields named x_mcp_* and form additions named sahajta_mcp.*, which OdooClient checks again in Odoo before
+removed: fields named x_mcp_* and form additions named mcp_connector.*, which OdooClient checks again in Odoo before
 it deletes anything. Switched on by MCP_ALLOW_CUSTOM_FIELDS.
 
 OdooService inherits these methods (service.py).

@@ -21,7 +21,7 @@ if [ -f .env ]; then
 fi
 
 echo "Running the tests..."
-log=$(mktemp -t sahajta-deploy-tests)
+log=$(mktemp -t odoo-mcp-deploy-tests)
 if ! .venv/bin/python -m pytest -q -rfE >"$log" 2>&1; then
   grep -E "^(FAILED|ERROR) " "$log" >&2 || tail -25 "$log" >&2
   fail "tests failed (full output: $log)."
@@ -30,6 +30,6 @@ tail -1 "$log"
 
 vercel deploy --prod --yes
 url=$(grep -E '^MCP_PUBLIC_URL=' .env 2>/dev/null | cut -d= -f2- | tr -d "\"'" || true)
-url=${url:-https://sahajta-odoo-mcp.vercel.app}
+[ -n "$url" ] || fail "deployed; set MCP_PUBLIC_URL in .env to check its health."
 curl -fsS -m 20 "$url/healthz" >/dev/null || fail "deployed, but $url/healthz does not answer. Roll back in Vercel."
 echo "Deployed and healthy: $url"

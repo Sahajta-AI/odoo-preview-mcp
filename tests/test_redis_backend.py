@@ -14,13 +14,13 @@ import test_oauth
 from test_oauth import *  # noqa: F401,F403  (re-collects every end-to-end OAuth test against Redis)
 from test_oauth_units import _grant, _pending
 
-from sahajta_odoo_mcp.confirm import ConfirmationSigner
-from sahajta_odoo_mcp.errors import ConfirmationRequired, RateLimited
-from sahajta_odoo_mcp.oauth.crypto import hash_token
-from sahajta_odoo_mcp.oauth.redis_store import RedisOAuthStore
-from sahajta_odoo_mcp.oauth.store import GRANT_GRACE_SECONDS, REFRESH_REUSE_GRACE_SECONDS, NewTokens
-from sahajta_odoo_mcp.ratelimit import RateLimiter
-from sahajta_odoo_mcp.state import RedisState
+from odoo_preview_mcp.confirm import ConfirmationSigner
+from odoo_preview_mcp.errors import ConfirmationRequired, RateLimited
+from odoo_preview_mcp.oauth.crypto import hash_token
+from odoo_preview_mcp.oauth.redis_store import RedisOAuthStore
+from odoo_preview_mcp.oauth.store import GRANT_GRACE_SECONDS, REFRESH_REUSE_GRACE_SECONDS, NewTokens
+from odoo_preview_mcp.ratelimit import RateLimiter
+from odoo_preview_mcp.state import RedisState
 
 # SQLite-file specific tests; their Redis equivalents are below.
 for _name in (
@@ -42,8 +42,8 @@ def _fake(server=None):
 def _grant_rows(env):
     r = _fake()
     rows = []
-    for gid in r.smembers("sahajta-odoo-mcp:grants"):
-        g = r.hgetall(f"sahajta-odoo-mcp:grant:{gid}")
+    for gid in r.smembers("odoo-preview-mcp:grants"):
+        g = r.hgetall(f"odoo-preview-mcp:grant:{gid}")
         if g:
             revoked = float(g["revoked_at"]) if g.get("revoked_at") else None
             rows.append((g["login"], revoked, g.get("revoked_reason"), int("api_key_enc" not in g)))
@@ -183,14 +183,14 @@ def test_rate_limits_add_up_across_instances(redis_backend):
 def test_redis_dcr_rejects_redirects_outside_the_allowlist(env):
     response = env.client.post("/register", json={"redirect_uris": ["https://evil.example/cb"], "token_endpoint_auth_method": "none"})
     assert response.status_code == 400 and response.json()["error"] == "invalid_redirect_uri"
-    assert _fake().zcard("sahajta-odoo-mcp:clients") == 0
+    assert _fake().zcard("odoo-preview-mcp:clients") == 0
 
 
 def test_redis_expired_code_is_rejected(env):
     client_id = test_oauth.register_client_id(env)
     code, verifier = test_oauth.sign_in(env, client_id)
     r = _fake()
-    for key in r.scan_iter("sahajta-odoo-mcp:code:*"):
+    for key in r.scan_iter("odoo-preview-mcp:code:*"):
         r.hset(key, "expires_at", time.time() - 1)
     response = test_oauth.exchange(env, client_id, code, verifier)
     assert response.status_code == 400 and response.json()["error"] == "invalid_grant"
@@ -199,7 +199,7 @@ def test_redis_expired_code_is_rejected(env):
 def test_redis_expired_access_token_is_rejected(env):
     _, tokens = test_oauth.connect(env)
     r = _fake()
-    for key in r.scan_iter("sahajta-odoo-mcp:tok:access:*"):
+    for key in r.scan_iter("odoo-preview-mcp:tok:access:*"):
         r.hset(key, "expires_at", time.time() - 1)
     assert test_oauth.verify(env, tokens["access_token"]) is None
     assert test_oauth.call_whoami(env, tokens["access_token"]).status_code == 401
@@ -238,5 +238,5 @@ def test_redis_confidential_client_secret_is_required_and_encrypted(env):
     assert test_oauth.exchange(env, client_id, code, verifier, client_secret="wrong").status_code == 401
     assert test_oauth.exchange(env, client_id, code, verifier, client_secret=client_secret).status_code == 200
     r = _fake()
-    stored = r.hgetall(f"sahajta-odoo-mcp:client:{client_id}")
+    stored = r.hgetall(f"odoo-preview-mcp:client:{client_id}")
     assert stored and client_secret not in "".join(stored.values())

@@ -12,8 +12,8 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from conftest import FakeOdoo, _f
-from sahajta_odoo_mcp import odoo_client
-from sahajta_odoo_mcp.errors import OdooError, PolicyViolation, ValidationFailed
+from odoo_preview_mcp import odoo_client
+from odoo_preview_mcp.errors import OdooError, PolicyViolation, ValidationFailed
 from test_service_offline import make_service
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -143,7 +143,7 @@ async def test_the_field_shows_on_the_form_only_for_premium_support_leads(fake):
                                  shown["confirm_token"])
     assert done["done"].startswith("'Paid leads a month' is on the crm.lead form")
     view = [c for c in fake.calls_to("create") if c.model == "ir.ui.view"][0].kwargs["vals_list"][0]
-    assert (view["name"], view["inherit_id"], view["mode"]) == ("sahajta_mcp.crm.lead.x_mcp_paid_leads_a_month", 900, "extension")
+    assert (view["name"], view["inherit_id"], view["mode"]) == ("mcp_connector.crm.lead.x_mcp_paid_leads_a_month", 900, "extension")
     field = ET.fromstring(view["arch"]).find("xpath/field")
     assert field.attrib == {"name": "x_mcp_paid_leads_a_month", "invisible": "10 not in x_studio_service_interested_in_1"}
 
@@ -199,9 +199,9 @@ async def test_removing_takes_the_form_addition_then_the_field_and_says_what_dat
     await svc.place_field("crm.lead", "x_mcp_paid_leads_a_month", "name", WARM, placed["confirm_token"])
     fake.records["crm.lead"][100]["x_mcp_paid_leads_a_month"] = "under_50"
     [field_id] = list(fake.records["ir.model.fields"])
-    [view_id] = [i for i, v in fake.records["ir.ui.view"].items() if v["name"].startswith("sahajta_mcp.")]
+    [view_id] = [i for i, v in fake.records["ir.ui.view"].items() if v["name"].startswith("mcp_connector.")]
     shown = await svc.preview_remove_custom_field("crm.lead", "x_mcp_paid_leads_a_month")
-    assert shown["removes"] == ["the form addition sahajta_mcp.crm.lead.x_mcp_paid_leads_a_month",
+    assert shown["removes"] == ["the form addition mcp_connector.crm.lead.x_mcp_paid_leads_a_month",
                                 "the field 'Paid leads a month' (x_mcp_paid_leads_a_month)"]
     assert shown["warning"].startswith("PERMANENT: the values on 1 record(s)")
     await svc.remove_custom_field("crm.lead", "x_mcp_paid_leads_a_month", shown["confirm_token"])

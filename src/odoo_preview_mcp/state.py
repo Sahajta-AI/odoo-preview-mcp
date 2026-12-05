@@ -139,7 +139,7 @@ def _digest(key: str) -> str:
 
 
 class RedisState:
-    def __init__(self, client: redis.Redis, *, prefix: str = "sahajta-odoo-mcp:"):
+    def __init__(self, client: redis.Redis, *, prefix: str = "odoo-preview-mcp:"):
         self._r = client
         self._prefix = prefix
 

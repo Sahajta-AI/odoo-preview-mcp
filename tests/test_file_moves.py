@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import AUDIT_FIELDS, FakeOdoo, _f
-from sahajta_odoo_mcp.errors import PolicyViolation, ValidationFailed
+from odoo_preview_mcp.errors import PolicyViolation, ValidationFailed
 from test_service_offline import changes, make_service
 
 

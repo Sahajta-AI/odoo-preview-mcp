@@ -1058,7 +1058,7 @@ class AccountingTools:
                 "lock_dates_now": self._locks_shown(plan["locks"]),
                 "what_locking_means": (
                     f"From then on nobody can post, change or delete entries with taxes (invoices, bills and journal "
-                    f"entries with GST or other taxes) dated on or before {day}: those periods count as filed. Odoo "
+                    f"entries with taxes) dated on or before {day}: those periods count as filed. Odoo "
                     "dates new ones after the lock date instead. Use it once the tax return up to that date is filed. "
                     "Only this date changes; the other four stay as they are. Claude can only move it later: moving it "
                     "back is an accountant's decision in Odoo."

@@ -1,9 +1,9 @@
 """Command line entry point.
 
-  sahajta-odoo-mcp stdio    run for one person (Claude Desktop / Claude Code), credentials from env
-  sahajta-odoo-mcp http     run the company-wide connector (OAuth sign-in per person)
-  sahajta-odoo-mcp check    test the Odoo connection and print the active safety settings
-  sahajta-odoo-mcp usage    usage report of the deployed connector (needs MCP_PUBLIC_URL + MCP_ADMIN_TOKEN)
+  odoo-preview-mcp [stdio]  run for one person (Claude Desktop / Claude Code), credentials from env (the default)
+  odoo-preview-mcp http     run the company-wide connector (OAuth sign-in per person)
+  odoo-preview-mcp check    test the Odoo connection and print the active safety settings
+  odoo-preview-mcp usage    usage report of the deployed connector (needs MCP_PUBLIC_URL + MCP_ADMIN_TOKEN)
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import sys
 
 from pydantic import ValidationError
 
+from . import __version__
 from .config import Settings
 
 
@@ -28,8 +29,9 @@ def _settings() -> Settings:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="sahajta-odoo-mcp", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=["stdio", "http", "check", "usage"])
+    parser = argparse.ArgumentParser(prog="odoo-preview-mcp", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("mode", nargs="?", default="stdio", choices=["stdio", "http", "check", "usage"])
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--days", type=int, default=7, help="usage: how many days to cover (1-30)")
     parser.add_argument("--json", action="store_true", help="usage: print raw JSON")
     args = parser.parse_args(argv)

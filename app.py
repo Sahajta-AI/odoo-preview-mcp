@@ -9,12 +9,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from sahajta_odoo_mcp.config import Settings  # noqa: E402
-from sahajta_odoo_mcp.server import create_http_app  # noqa: E402
+from odoo_preview_mcp.config import Settings  # noqa: E402
+from odoo_preview_mcp.server import create_http_app  # noqa: E402
 
 _settings = Settings()
 if not _settings.mcp_redis_url:
     raise RuntimeError(
-        "No Redis configured. On Vercel, add Upstash Redis to this project (Storage / Marketplace) so REDIS_URL is set."
+        "No Redis configured. Set MCP_REDIS_URL to a Redis database (any host), or add a Redis integration to the Vercel project."
     )
 app = create_http_app(_settings)

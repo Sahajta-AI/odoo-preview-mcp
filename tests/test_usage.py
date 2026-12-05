@@ -8,12 +8,12 @@ import pytest
 import respx
 from mcp.client import Client
 
-import sahajta_odoo_mcp.usage as usage_module
+import odoo_preview_mcp.usage as usage_module
 from conftest import build_settings
-from sahajta_odoo_mcp.__main__ import _usage
-from sahajta_odoo_mcp.server import create_stdio_server
-from sahajta_odoo_mcp.state import RedisState
-from sahajta_odoo_mcp.usage import UsageLog, format_report, sanitize_detail
+from odoo_preview_mcp.__main__ import _usage
+from odoo_preview_mcp.server import create_stdio_server
+from odoo_preview_mcp.state import RedisState
+from odoo_preview_mcp.usage import UsageLog, format_report, sanitize_detail
 from test_performance_paths import (  # noqa: F401  (fixtures)
     COUNT_ARGS, KEY_A, LOGIN, PUBLIC, BrokenRedis, fresh_gates, http_app, odoo, router, shared_redis,
 )
@@ -134,7 +134,7 @@ def test_usage_command_prints_the_report(capsys):
         route = mock.get(f"{PUBLIC}/admin/usage").mock(return_value=httpx.Response(200, json=json.loads(json.dumps(report))))
         _usage(settings, 7, as_json=False)
     assert route.calls.last.request.headers["authorization"] == f"Bearer {ADMIN}"
-    assert "Sahajta Odoo connector: usage over the last 7 day(s)" in capsys.readouterr().out
+    assert "Odoo connector: usage over the last 7 day(s)" in capsys.readouterr().out
 
 
 def test_redis_stats_give_a_monthly_rate():

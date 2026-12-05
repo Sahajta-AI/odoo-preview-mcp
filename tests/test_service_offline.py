@@ -11,20 +11,20 @@ import json
 import pytest
 
 from conftest import FakeOdoo, build_settings
-from sahajta_odoo_mcp import ratelimit as ratelimit_module
-from sahajta_odoo_mcp.audit import AuditLog
-from sahajta_odoo_mcp.confirm import ConfirmationSigner
-from sahajta_odoo_mcp.errors import (
+from odoo_preview_mcp import ratelimit as ratelimit_module
+from odoo_preview_mcp.audit import AuditLog
+from odoo_preview_mcp.confirm import ConfirmationSigner
+from odoo_preview_mcp.errors import (
     ConfirmationRequired,
     OdooError,
     PolicyViolation,
     RateLimited,
     ValidationFailed,
 )
-from sahajta_odoo_mcp.policy import SafetyPolicy
-from sahajta_odoo_mcp.ratelimit import RateLimiter
-from sahajta_odoo_mcp.schema import SchemaCache
-from sahajta_odoo_mcp.service import OdooService, Shared
+from odoo_preview_mcp.policy import SafetyPolicy
+from odoo_preview_mcp.ratelimit import RateLimiter
+from odoo_preview_mcp.schema import SchemaCache
+from odoo_preview_mcp.service import OdooService, Shared
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
 
@@ -777,7 +777,7 @@ async def test_write_rate_limit_trips_before_anything_is_sent(fake):
 
 def test_rate_limiter_window_slides_and_is_per_user_and_kind(monkeypatch):
     now = {"t": 1000.0}
-    import sahajta_odoo_mcp.state as state_module
+    import odoo_preview_mcp.state as state_module
 
     monkeypatch.setattr(state_module.time, "monotonic", lambda: now["t"])
     limiter = RateLimiter(reads_per_minute=2, writes_per_minute=1)
@@ -851,7 +851,7 @@ async def test_a_new_e_mail_template_is_made_only_for_business_records(setup_fak
 
 async def test_accounting_setup_changes_are_refused_before_anything_is_sent(setup_fake):
     svc = make_service(setup_fake, mcp_require_preview=False, mcp_allow_archive=True)
-    with pytest.raises(ValidationFailed, match="past reports and GST returns"):
+    with pytest.raises(ValidationFailed, match="past reports and tax returns"):
         await svc.update("account.tax", [1], {"amount": 12.0}, None, None)
     with pytest.raises(PolicyViolation, match="accounting setup"):
         await svc.run_action("account.tax", [1], "action_archive", None, None)

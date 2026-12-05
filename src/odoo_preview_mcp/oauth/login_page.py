@@ -66,7 +66,8 @@ class LoginPage:
         self._odoo_host = urlsplit(settings.odoo_url).netloc
         self._odoo_url = settings.odoo_url.rstrip("/")
         self._secure_cookie = public_url.startswith("https://")
-        self._cookie = "__Host-sahajta-oauth" if self._secure_cookie else "sahajta-oauth"
+        self._cookie = "__Host-odoo-mcp-oauth" if self._secure_cookie else "odoo-mcp-oauth"
+        self._name = settings.mcp_display_name
         self._ip_failures = SlidingWindow(MAX_FAILURES_PER_IP, IP_WINDOW_SECONDS)
 
     async def handle(self, request: Request) -> Response:
@@ -213,13 +214,14 @@ class LoginPage:
         cancel = self._provider.denial_redirect(pending, "The user cancelled the sign-in")
         error_html = f'<div class="error" role="alert">{e(error)}</div>' if error else ""
         body = f"""
-<p class="eyebrow">Sahajta Odoo</p>
-<h1>Connect Claude to Sahajta Odoo</h1>
+<p class="eyebrow">{e(self._name)}</p>
+<h1>Connect Claude to {e(self._name)}</h1>
 <p>{who} wants to use Odoo as you.</p>
 <p class="muted">After you sign in, you'll go back to <strong>{e(_redirect_label(pending.redirect_uri))}</strong>.</p>
 <div class="note">
   <p>Claude will act as <strong>you</strong> in Odoo ({e(self._odoo_host)}). It can only see and do what your own
-  Odoo account is allowed to, and this server's safety rules apply on top: it can never delete records.</p>
+  Odoo account is allowed to, and this server's safety rules apply on top: every change needs your approval, and it
+  can delete almost nothing.</p>
   <p>{e(mode)}</p>
 </div>
 {error_html}
@@ -253,7 +255,7 @@ class LoginPage:
 shown to Claude. To disconnect Claude at any time, delete the key in Odoo under My Preferences &rarr; Security.</footer>
 """
         return HTMLResponse(
-            _page("Connect Claude to Sahajta Odoo", body),
+            _page(f"Connect Claude to {self._name}", body),
             status_code=status_code,
             headers=_security_headers(_csp_origin(pending.redirect_uri)),
         )
@@ -322,7 +324,7 @@ def _expired_page() -> HTMLResponse:
 def _message_page(title: str, message: str, *, status_code: int, link: tuple[str, str] | None = None) -> HTMLResponse:
     link_html = f'<p><a href="{_escape(link[0])}">{_escape(link[1])}</a></p>' if link else ""
     body = f"""
-<p class="eyebrow">Sahajta Odoo</p>
+<p class="eyebrow">Odoo connector</p>
 <h1>{_escape(title)}</h1>
 <p>{_escape(message)}</p>
 {link_html}

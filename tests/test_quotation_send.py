@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import AUDIT_FIELDS, FakeOdoo, _f
-from sahajta_odoo_mcp.errors import ConfirmationRequired, OdooError, PolicyViolation, ValidationFailed
+from odoo_preview_mcp.errors import ConfirmationRequired, OdooError, PolicyViolation, ValidationFailed
 from test_service_offline import make_service
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -77,7 +77,7 @@ def fake() -> FakeOdoo:
     }
     # what Odoo's composer fills in from the template (its onchange), on top of the button's context
     fake.filled["mail.compose.message"] = {
-        "partner_ids": [1], "subject": "Sahajta Quotation (Ref S00005)", "template_id": 20, "attachment_ids": [700],
+        "partner_ids": [1], "subject": "Example Co Quotation (Ref S00005)", "template_id": 20, "attachment_ids": [700],
         "body": BODY, "message_type": "comment",
     }
     return fake
@@ -92,7 +92,7 @@ async def test_the_preview_shows_what_odoo_would_send_and_sends_nothing(svc, fak
     preview = await svc.preview_action("sale.order", [5], "action_quotation_send", None)
     dialog = preview["dialog"]
     assert dialog["To (partner_ids)"] == ["Acme Corp <accounts@acme.example>"]
-    assert dialog["Subject (subject)"] == "Sahajta Quotation (Ref S00005)"
+    assert dialog["Subject (subject)"] == "Example Co Quotation (Ref S00005)"
     assert dialog["E-mail template (template_id)"] == "Sales: Send Quotation"
     assert dialog["Attachments (attachment_ids)"] == ["Quotation - S00005.pdf"]
     assert dialog["Message (body)"].startswith("Hello,\nYour quotation S00005 amounting in ₹ 200.00")
@@ -112,7 +112,7 @@ async def test_the_commit_sends_exactly_what_was_shown_in_one_approval(svc, fake
     assert changes(fake) == ["mail.compose.message.create", "mail.compose.message.action_send_mail"]
     create = fake.calls_to("create")[0]
     assert create.kwargs["vals_list"] == [{
-        "partner_ids": [[6, 0, [1]]], "subject": "Sahajta Quotation (Ref S00005)", "template_id": 20,
+        "partner_ids": [[6, 0, [1]]], "subject": "Example Co Quotation (Ref S00005)", "template_id": 20,
         "attachment_ids": [[6, 0, [700]]], "body": BODY,
     }]
     assert create.context["default_res_ids"] == [5] and create.context["mark_so_as_sent"] is True

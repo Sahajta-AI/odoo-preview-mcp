@@ -16,9 +16,9 @@ import httpx
 import respx
 from starlette.testclient import TestClient
 
-from sahajta_odoo_mcp.config import Settings
-from sahajta_odoo_mcp.oauth.provider import OdooAuthProvider
-from sahajta_odoo_mcp.server import create_http_app
+from odoo_preview_mcp.config import Settings
+from odoo_preview_mcp.oauth.provider import OdooAuthProvider
+from odoo_preview_mcp.server import create_http_app
 from test_oauth import ODOO, PRIYA_KEY, PUBLIC, SECRET, FakeOdoo, connect
 
 
@@ -27,7 +27,7 @@ def running_app(tmp_path: Path) -> Iterator[SimpleNamespace]:
     settings = Settings(
         _env_file=None,
         odoo_url=ODOO,
-        odoo_db="sahajta",
+        odoo_db="mycompany",
         odoo_protocol="json2",
         mcp_public_url=PUBLIC,
         mcp_secret=SECRET,
@@ -82,7 +82,7 @@ def test_token_expiring_after_the_check_does_not_end_the_sign_in(tmp_path: Path,
 
         provider = providers[0]
         [grant] = provider.store.list_grants()  # still active: nothing was revoked
-        assert grant.login == "priya@sahajta.ai"
+        assert grant.login == "priya@example.com"
         provider._clock = time.time
         assert call_tool(env.client, tokens["access_token"]).status_code == 200  # the token itself still verifies
     assert audit_events(tmp_path, "signout") == []
@@ -99,7 +99,7 @@ def test_odoo_rejecting_the_key_ends_the_sign_in_and_is_logged(tmp_path: Path):
         assert result["isError"] is True and "Reconnect the Odoo connector" in result["content"][0]["text"]
         assert call_tool(env.client, tokens["access_token"]).status_code == 401  # the sign-in is gone
     [signout] = audit_events(tmp_path, "signout")
-    assert signout["user"] == "priya@sahajta.ai" and signout["uid"] is None
+    assert signout["user"] == "priya@example.com" and signout["uid"] is None
     assert signout["outcome"] == "error" and signout["detail"] == "Odoo rejected the API key"
     audit = (tmp_path / "audit.jsonl").read_text()
     for secret in (PRIYA_KEY, tokens["access_token"], tokens["refresh_token"]):
@@ -111,7 +111,7 @@ def test_signing_out_from_claude_is_logged(tmp_path: Path):
         client_id, tokens = connect(env)
         assert env.client.post("/revoke", data={"token": tokens["access_token"], "client_id": client_id}).status_code == 200
     [signout] = audit_events(tmp_path, "signout")
-    assert signout["user"] == "priya@sahajta.ai" and signout["detail"] == "revoked by the client"
+    assert signout["user"] == "priya@example.com" and signout["detail"] == "revoked by the client"
 
 
 ACCESS_DENIED = httpx.Response(400, json={"name": "odoo.exceptions.AccessDenied", "message": "Access Denied"})

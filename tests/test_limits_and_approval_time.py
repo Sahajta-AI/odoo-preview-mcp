@@ -10,11 +10,11 @@ from __future__ import annotations
 import pytest
 
 from conftest import FakeOdoo, build_settings
-from sahajta_odoo_mcp import confirm as confirm_module
-from sahajta_odoo_mcp.confirm import DEFAULT_TTL_SECONDS, ConfirmationSigner, duration_text
-from sahajta_odoo_mcp.errors import ConfirmationRequired, ValidationFailed
-from sahajta_odoo_mcp.server import build_shared
-from sahajta_odoo_mcp.service import OdooService
+from odoo_preview_mcp import confirm as confirm_module
+from odoo_preview_mcp.confirm import DEFAULT_TTL_SECONDS, ConfirmationSigner, duration_text
+from odoo_preview_mcp.errors import ConfirmationRequired, ValidationFailed
+from odoo_preview_mcp.server import build_shared
+from odoo_preview_mcp.service import OdooService
 from test_service_offline import changes, make_service
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")

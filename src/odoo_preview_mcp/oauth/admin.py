@@ -1,9 +1,9 @@
 """Manage people's Claude connections (OAuth grants) from the server's shell.
 
-    python -m sahajta_odoo_mcp.oauth.admin list [--all]
-    python -m sahajta_odoo_mcp.oauth.admin revoke --login someone@example.com
-    python -m sahajta_odoo_mcp.oauth.admin revoke --grant <grant id>
-    python -m sahajta_odoo_mcp.oauth.admin revoke-all --yes
+    python -m odoo_preview_mcp.oauth.admin list [--all]
+    python -m odoo_preview_mcp.oauth.admin revoke --login someone@example.com
+    python -m odoo_preview_mcp.oauth.admin revoke --grant <grant id>
+    python -m odoo_preview_mcp.oauth.admin revoke-all --yes
 
 Settings are read from the environment (or .env), exactly as the server reads them. Revoking
 takes effect on the person's next request: Claude then has to sign in again. Nothing here ever
@@ -51,7 +51,7 @@ def _print_table(grants: list[Grant], include_status: bool) -> None:
 
 def main(argv: Sequence[str] | None = None, settings: Settings | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m sahajta_odoo_mcp.oauth.admin",
+        prog="python -m odoo_preview_mcp.oauth.admin",
         description="List or revoke the Claude connections people have made to Odoo through this server.",
     )
     commands = parser.add_subparsers(dest="command", required=True)

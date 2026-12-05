@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sahajta_odoo_mcp.formatting import MAX_X2MANY_IDS, UNTRUSTED_NOTE, Formatter, html_to_text
+from odoo_preview_mcp.formatting import MAX_X2MANY_IDS, UNTRUSTED_NOTE, Formatter, html_to_text
 
 
 def fmt(tz: str = "Asia/Kolkata", max_text: int = 4000, max_response: int = 120_000) -> Formatter:

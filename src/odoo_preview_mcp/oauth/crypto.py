@@ -16,8 +16,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-CREDENTIALS_INFO = b"sahajta-odoo-mcp/credentials/v1"
-CSRF_INFO = b"sahajta-odoo-mcp/csrf/v1"
+CREDENTIALS_INFO = b"odoo-preview-mcp/credentials/v1"
+CSRF_INFO = b"odoo-preview-mcp/csrf/v1"
 
 MIN_SECRET_LENGTH = 32
 

@@ -43,8 +43,7 @@ from .tools import INSTRUCTIONS, register_tools
 
 logger = logging.getLogger(__name__)
 
-SERVER_NAME = "sahajta-odoo"
-SERVER_TITLE = "Sahajta Odoo"
+SERVER_NAME = "odoo"
 _SERVICE_TTL_SECONDS = 600
 _SIGN_IN_UNAVAILABLE = "Couldn't load your sign-in just now. Nothing was changed; try again in a moment."
 
@@ -75,11 +74,12 @@ def build_shared(
     )
 
 
-def _new_server(**auth_kwargs) -> MCPServer:
+def _new_server(settings: Settings, **auth_kwargs) -> MCPServer:
     return MCPServer(
         name=SERVER_NAME,
-        title=SERVER_TITLE,
-        description="Read and (if enabled) safely update Odoo ERP data. Records can never be deleted.",
+        title=settings.mcp_display_name,
+        description="Read and (if enabled) safely update Odoo ERP data, as the signed-in person, with a preview and an "
+        "approval before every change.",
         instructions=INSTRUCTIONS,
         version=__version__,
         # No server-to-client notifications here (the tool list never changes), so no
@@ -116,7 +116,7 @@ def create_stdio_server(settings: Settings, http: httpx.AsyncClient | None = Non
             holder["service"] = OdooService(shared, client, identity)
         return holder["service"]
 
-    mcp = _new_server()
+    mcp = _new_server(settings)
     register_tools(mcp, get_service, settings)
     slim_tools(mcp)
     return mcp
@@ -217,7 +217,7 @@ def create_http_app(settings: Settings, http: httpx.AsyncClient | None = None):
             raise ToolError("Upload links need the company connector's sign-in. Nothing was changed.")
         return upload_links.new_link(grant_id, service.identity.login)
 
-    mcp = _new_server(token_verifier=oauth.token_verifier, auth=oauth.auth_settings)
+    mcp = _new_server(settings, token_verifier=oauth.token_verifier, auth=oauth.auth_settings)
     register_tools(mcp, get_service, settings, on_key_rejected=key_rejected, new_upload_link=new_upload_link)
     slim_tools(mcp)
     for route in [*oauth.routes, *(upload_links.routes if settings.read_write else [])]:

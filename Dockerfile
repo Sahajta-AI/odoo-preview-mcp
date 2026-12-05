@@ -1,7 +1,7 @@
-# Sahajta Odoo MCP server: company-wide Claude connector.
+# odoo-preview-mcp: company-wide Claude connector for Odoo.
 FROM python:3.13-slim AS build
 WORKDIR /src
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN pip install --no-cache-dir --upgrade pip \
  && pip wheel --no-cache-dir --wheel-dir /wheels .
@@ -18,4 +18,4 @@ VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"
-CMD ["sahajta-odoo-mcp", "http"]
+CMD ["odoo-preview-mcp", "http"]

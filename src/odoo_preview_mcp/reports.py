@@ -58,7 +58,7 @@ def _plain(text: str) -> str:
 
 
 def find_report(name: Any) -> tuple[Report, bool]:
-    """The catalog entry for what the AI asked, and whether it asked for a GST return."""
+    """The catalog entry for what the AI asked, and whether it asked for a tax return."""
     if not isinstance(name, str) or not name.strip():
         raise ValidationFailed(f"report must name one of: {NAMES}")
     asked = _plain(name)

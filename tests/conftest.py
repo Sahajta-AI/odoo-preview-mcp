@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from sahajta_odoo_mcp.config import Settings
-from sahajta_odoo_mcp.errors import OdooError
-from sahajta_odoo_mcp.odoo_client import OdooCredentials, OdooIdentity
+from odoo_preview_mcp.config import Settings
+from odoo_preview_mcp.errors import OdooError
+from odoo_preview_mcp.odoo_client import OdooCredentials, OdooIdentity
 
 # Every safety-relevant setting is passed explicitly, so stray MCP_* / ODOO_* environment
 # variables or a .env file on the developer's machine can never change a test's outcome.
@@ -218,7 +218,7 @@ RECORDS: dict[str, dict[int, dict]] = {
     "crm.tag": {1: {"name": "Hot"}, 2: {"name": "Export"}, 3: {"name": "Training"}},
     "crm.stage": {1: {"name": "New"}, 2: {"name": "Qualified"}},
     "res.country": {104: {"name": "India", "code": "IN"}},
-    "res.company": {1: {"name": "Sahajta"}},
+    "res.company": {1: {"name": "Example Co"}},
     "product.product": {10: {"name": "Licence"}, 11: {"name": "Training day"}},
     "account.tax": {1: {"name": "GST 18%"}},
     "crm.lead": {
@@ -502,7 +502,7 @@ class FakeOdoo:
         self.creds = OdooCredentials("https://odoo.example.com", "testdb", self.login, "secret-api-key-123")
         self.identity_obj = OdooIdentity(
             uid=self.uid, login=self.login, name="AI Tester", tz=self.tz, lang="en_US", company_id=1,
-            company_name="Sahajta", is_internal_user=True, server_version="19.0", protocol="json2",
+            company_name="Example Co", is_internal_user=True, server_version="19.0", protocol="json2",
         )
         self._ids = itertools.count(1000)
         self._clock = itertools.count(1)
@@ -693,7 +693,7 @@ class FakeOdoo:
             "report_id": rid,
             "date": {**prev.get("date", {}), "string": "shown in the person's format"},
             "available_variants": [{"id": v, "name": self.reports[v]["name"]} for v in report.get("variants", [ids[0]])],
-            "companies": [{"name": "Sahajta", "id": 1, "currency_id": 20}],
+            "companies": [{"name": "Example Co", "id": 1, "currency_id": 20}],
             "columns": copy.deepcopy(shown["columns"]),
             # as in Odoo, a header's forced_options are part of its group's, and their orders may differ
             "column_groups": {g: {"forced_options": {"block": g, "no_impact_on_currency_table": True}, "forced_domain": []}
@@ -783,7 +783,7 @@ def add_reports(fake: FakeOdoo) -> FakeOdoo:
         14: {"name": "Partner Ledger", "columns": [_col("Debit"), _col("Credit"), _col("Balance")], "lines": [
             _line("~account.report~14|~res.partner~77", "Northwind Cloud", 1, 5200.0, 3100.0, 2100.0, unfoldable=True),
         ], "expanded": {"~account.report~14|~res.partner~77": [
-            _line("~account.report~14|~res.partner~77|0~account.move.line~551", "BNK1/2026/0042 Northwind Cloud", 3, 50.0, 0.0, 50.0),
+            _line("~account.report~14|~res.partner~77|0~account.move.line~901", "BNK1/2026/0042 Northwind Cloud", 3, 50.0, 0.0, 50.0),
         ]}},
         1: {"name": "Generic Tax report", "variants": [1, 22], "default_variant": 22, "warnings": draft,
             "columns": [_col("Net"), _col("Tax")], "lines": [

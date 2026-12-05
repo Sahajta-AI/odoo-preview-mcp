@@ -14,11 +14,11 @@ from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 
 from conftest import AUDIT_FIELDS, FakeOdoo, _f
-from sahajta_odoo_mcp import accounting
-from sahajta_odoo_mcp import service as service_module
-from sahajta_odoo_mcp.errors import OdooError, OdooMCPError, PolicyViolation, ValidationFailed
-from sahajta_odoo_mcp.odoo_client import OdooClient, OdooCredentials
-from sahajta_odoo_mcp.tools import register_tools
+from odoo_preview_mcp import accounting
+from odoo_preview_mcp import service as service_module
+from odoo_preview_mcp.errors import OdooError, OdooMCPError, PolicyViolation, ValidationFailed
+from odoo_preview_mcp.odoo_client import OdooClient, OdooCredentials
+from odoo_preview_mcp.tools import register_tools
 from test_service_offline import make_service, make_shared
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -89,10 +89,10 @@ SCHEMA = {
 
 
 def records() -> dict:
-    line = lambda **v: {"parent_state": "posted", "company_id": [1, "Sahajta"], "currency_id": [20, "INR"],  # noqa: E731
+    line = lambda **v: {"parent_state": "posted", "company_id": [1, "Example Co"], "currency_id": [20, "INR"],  # noqa: E731
                         "reconciled": False, "reconciled_lines_ids": [], "display_type": "product", **v}
     return {
-        "res.company": {1: {"name": "Sahajta", **{f: False for f in accounting.LOCK_FIELDS},
+        "res.company": {1: {"name": "Example Co", **{f: False for f in accounting.LOCK_FIELDS},
                             **{f"user_{f}": "1-01-01" for f in accounting.LOCK_FIELDS}}},
         "res.partner": {417: {"name": "Test Vendor"}, 500: {"name": "Other Vendor"}},
         "res.currency": {20: {"name": "INR"}},
@@ -108,11 +108,11 @@ def records() -> dict:
         MOVE: {
             367: {"name": "BILL/2026/10/0015", "move_type": "in_invoice", "state": "posted", "partner_id": [417, "Test Vendor"],
                   "date": "2026-10-20", "amount_total": 1180.0, "amount_residual": 1180.0, "payment_state": "not_paid",
-                  "journal_id": [2, "Purchases"], "company_id": [1, "Sahajta"], "currency_id": [20, "INR"],
+                  "journal_id": [2, "Purchases"], "company_id": [1, "Example Co"], "currency_id": [20, "INR"],
                   "line_ids": [894, 897], "invoice_line_ids": [894]},
             371: {"name": "BILL/2026/10/0016", "move_type": "in_invoice", "state": "posted", "partner_id": [417, "Test Vendor"],
                   "date": "2026-10-21", "amount_total": 236.0, "amount_residual": 236.0, "payment_state": "not_paid",
-                  "company_id": [1, "Sahajta"], "currency_id": [20, "INR"], "line_ids": [925], "invoice_line_ids": []},
+                  "company_id": [1, "Example Co"], "currency_id": [20, "INR"], "line_ids": [925], "invoice_line_ids": []},
             368: {"name": "BNK1/2026/0118", "move_type": "entry", "state": "posted", "line_ids": [898, 899]},
             380: {"name": "BILL/OTHER", "move_type": "in_invoice", "state": "posted", "partner_id": [500, "Other Vendor"],
                   "amount_total": 300.0, "amount_residual": 300.0, "payment_state": "not_paid", "line_ids": [950]},
@@ -132,7 +132,7 @@ def records() -> dict:
                       statement_line_id=[158, "BNK1"]),
         },
         BANK: {158: {"date": "2026-10-25", "payment_ref": "Outgoing 1180", "amount": -1180.0, "partner_id": False,
-                     "journal_id": [6, "Bank"], "company_id": [1, "Sahajta"], "move_id": [368, "BNK1"],
+                     "journal_id": [6, "Bank"], "company_id": [1, "Example Co"], "move_id": [368, "BNK1"],
                      "is_reconciled": False, "payment_ids": [], "line_ids": [898, 899], "currency_id": [20, "INR"],
                      "foreign_currency_id": False}},
         "account.payment": {77: {"name": "PBNK1/0013"}},
@@ -158,7 +158,7 @@ class BankOdoo(FakeOdoo):
 
     def _new_line(self, stl: int, **values) -> int:
         rid = next(self._ids)
-        base = {"parent_state": "posted", "company_id": [1, "Sahajta"], "currency_id": [20, "INR"], "reconciled": False,
+        base = {"parent_state": "posted", "company_id": [1, "Example Co"], "currency_id": [20, "INR"], "reconciled": False,
                 "reconciled_lines_ids": [], "statement_line_id": [stl, "BNK1"], "write_date": "2026-10-15 12:00:00"}
         self.records[LINE][rid] = {**base, **values}
         return rid

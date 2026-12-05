@@ -221,9 +221,9 @@ TOPICS: dict[str, Topic] = {
         title="Contacts: customers and vendors",
         summary="Customers, vendors and their details",
         can=(
-            Can("Find contacts and companies by name, e-mail, phone or GSTIN.",
+            Can("Find contacts and companies by name, e-mail, phone or tax ID.",
                 "odoo_find model res.partner, or odoo_search on email, phone or vat"),
-            Can("Create a contact or company: name, e-mail, phone, address, GSTIN, tags.",
+            Can("Create a contact or company: name, e-mail, phone, address, tax ID, tags.",
                 "odoo_preview_create model res.partner, then odoo_create", ("write",)),
             Can("Update a contact's details.", "odoo_preview_update model res.partner", ("write",)),
             Can("Archive or bring back a contact.", "odoo_preview_update with values {\"active\": false or true}",
@@ -250,8 +250,8 @@ TOPICS: dict[str, Topic] = {
             "Name, and whether it is a company or a person.",
             "E-mail address.",
             "Phone number.",
-            "GSTIN, for a registered business.",
-            "Address, with the state (it decides the GST type).",
+            "Tax ID (VAT/GSTIN), for a registered business.",
+            "Address, with the state or region (in some countries it decides the tax).",
         ),
         related=("crm", "payments", "delete"),
     ),
@@ -350,14 +350,14 @@ TOPICS: dict[str, Topic] = {
     ),
     "invoices": Topic(
         title="Customer invoices and credit notes",
-        summary="Customer invoices, credit notes and GST on lines",
+        summary="Customer invoices, credit notes and taxes on lines",
         can=(
             Can("Find invoices: unpaid, overdue, by customer; totals due.",
                 "odoo_search model account.move, move_type out_invoice, payment_state; odoo_aggregate on "
                 "amount_residual"),
-            Can("Create a draft invoice with GST on each line. The preview shows Odoo's own tax breakdown and total.",
+            Can("Create a draft invoice with taxes on each line. The preview shows Odoo's own tax breakdown and total.",
                 "odoo_preview_create model account.move with move_type \"out_invoice\", partner_id, invoice_date, "
-                "invoice_line_ids [{\"product_id\" or \"name\", \"quantity\", \"price_unit\", \"tax_ids\": [GST "
+                "invoice_line_ids [{\"product_id\" or \"name\", \"quantity\", \"price_unit\", \"tax_ids\": [tax "
                 "tax ids from account.tax]}]", ("write",)),
             Can("Set the place of supply on a draft invoice.",
                 "find the field with odoo_describe_model model account.move, query \"supply\"; its value is a "
@@ -399,7 +399,7 @@ TOPICS: dict[str, Topic] = {
             "The customer.",
             "The invoice date.",
             "Each line: product or description, quantity, unit price.",
-            "The GST rate for each line.",
+            "The tax rate for each line.",
             "Place of supply, if the customer is in another state.",
             "Payment terms, if not the usual ones.",
         ),
@@ -452,11 +452,11 @@ TOPICS: dict[str, Topic] = {
             _DELETE_STEP,
         ),
         needs=(
-            "The vendor (name or GSTIN).",
+            "The vendor (name or tax ID).",
             "The vendor's bill number.",
             "The bill date.",
             "Each line: description or product, quantity, unit price.",
-            "The GST rate for each line.",
+            "The tax rate for each line.",
             "The due date, if not the vendor's usual terms.",
         ),
         related=("files", "payments", "bank", "delete"),
@@ -467,7 +467,7 @@ TOPICS: dict[str, Topic] = {
                 "which one the person wants.",
                 "(fastest) The person uploads the PDF through an upload link (odoo_upload_link), Claude creates the "
                 "draft bill from what it reads and moves the PDF onto it: one approval for the bill, one for the move.",
-                "(a) Claude creates the draft bill from what it reads: vendor, bill number, date, lines, GST. "
+                "(a) Claude creates the draft bill from what it reads: vendor, bill number, date, lines, taxes. "
                 "The person checks the preview and approves; the bill stays a draft until they confirm it.",
                 "(b) To keep the PDF with the bill: the person forwards it, one PDF per e-mail, to "
                 "{bill_inbox_short}, or opens the bill in Odoo and drags the PDF onto it.",
@@ -529,7 +529,7 @@ TOPICS: dict[str, Topic] = {
                 "paid), what stays unmatched, and a clear warning when an item is for another partner.",
                 "odoo_preview_bank_match with statement_line_id and items [{\"move_id\": <bill or invoice id>}] or "
                 "[{\"move_line_id\": <journal item id>, \"amount\": 500}], then odoo_bank_match", ("write",)),
-            Can("Match a rupee bank line with a bill or invoice in another currency (for example a $20 bill paid by "
+            Can("Match a bank line in the company currency with a bill or invoice in another currency (for example a $20 bill paid by "
                 "card), money out or in, all of it or part of it in its own currency. The preview shows the amount in "
                 "its currency, what Odoo booked it at, what the bank paid, and the difference with the account it "
                 "goes to: the exchange gain or loss account, or another account you choose, such as bank charges.",
@@ -730,7 +730,7 @@ TOPICS: dict[str, Topic] = {
             "Which records (for example leads or invoices).",
             "When it should run.",
             "What it should do.",
-            "Any conditions (for example only above ₹1,00,000).",
+            "Any conditions (for example only above 100,000).",
         ),
         related=("email", "settings"),
     ),
@@ -747,8 +747,8 @@ TOPICS: dict[str, Topic] = {
         ),
         cannot=(
             ("Install or remove apps", "it can raise your Odoo bill and is hard to undo"),
-            ("Change company details: name, address, GSTIN, PAN, bank, logo, e-mail, phone",
-             "they print on every invoice and GST return"),
+            ("Change company details: name, address, tax ID, bank, logo, e-mail, phone",
+             "they print on every invoice and tax return"),
             ("Change security, sign-in or audit settings", "they decide who can get in"),
             ("Press other buttons on the settings screen", "they open or install things"),
             ("System parameters, mail servers, e-invoicing certificates", "they hold keys and passwords"),
@@ -776,7 +776,7 @@ TOPICS: dict[str, Topic] = {
                 "nowhere until it is placed.",
                 "odoo_preview_custom_field, then odoo_add_custom_field (named x_mcp_...)", ("fields",)),
             Can("Place that field on the form, right after a field already there, shown always or only when a rule "
-                "holds (for example only when Service Interested In has Premium Support).",
+                "holds (for example only when the Tags field has 'Premium Support').",
                 "odoo_preview_place_field with after_field and show_when, then odoo_place_field", ("fields",)),
             Can("Remove a field added this way, with its place on the form. The values in it are deleted for good; the "
                 "preview says how many records have one.",
@@ -820,7 +820,7 @@ TOPICS: dict[str, Topic] = {
             Can("Switch an existing tax on or off, or change its name, description or invoice label. For example "
                 "switch on the reverse-charge taxes once your CA confirms. Only new documents are affected.",
                 "odoo_preview_update model account.tax with active, name, description or invoice_label", ("write",)),
-            Can("Change a fiscal position: its name, when it applies automatically (country, states, GST number), "
+            Can("Change a fiscal position: its name, when it applies automatically (country, states, tax ID), "
                 "and which taxes and accounts it replaces. Only new documents are affected.",
                 "odoo_preview_update model account.fiscal.position", ("write",)),
             Can("Rename a journal, or change its colour, order or whether it shows on the dashboard.",
@@ -830,14 +830,14 @@ TOPICS: dict[str, Topic] = {
                 "line value \"analytic_distribution\": {\"<analytic account id>\": percent} (above 0, up to 100)",
                 ("write",)),
             Can("Show the five lock dates (global, tax return, sales, purchase, hard).", "odoo_whoami, lock_dates"),
-            Can("Move the tax return lock date forward, up to today, once the GST return for that period is filed. "
+            Can("Move the tax return lock date forward, up to today, once the tax return for that period is filed. "
                 "The preview says what locking means and how many posted and draft entries with taxes it freezes.",
                 "odoo_preview_lock_date with tax_lock_date \"YYYY-MM-DD\", then odoo_lock_date", ("write",)),
         ),
         cannot=(
             ("Change an existing account's code, type or currency; a tax's rate, accounts or lines; a journal's "
              "type, short code, currency or accounts", "entries already use them, so a change alters past reports "
-             "and GST returns"),
+             "and tax returns"),
             ("Archive an account that has entries", "its entries would point to a hidden account"),
             ("Bank details on journals", _BANK_WHY),
             ("Move any lock date back, or change the global, sales, purchase or hard lock date",
@@ -926,13 +926,13 @@ TOPICS: dict[str, Topic] = {
             Can("Lists: overdue invoices, bills due this week, top customers.", "odoo_search with order and limit"),
             Can("Read Odoo's official accounting reports for a period, with the same numbers as in Odoo: Profit and "
                 "Loss, Balance Sheet, Trial Balance, General Ledger and Partner Ledger (one account or partner at a "
-                "time), Aged Receivable and Aged Payable, and the tax report (GST by tax). Claude also says whether "
+                "time), Aged Receivable and Aged Payable, and the tax report (by tax). Claude also says whether "
                 "draft entries are left out, and gives the link to open the report in Odoo.",
                 "odoo_report (report, date_from, date_to; account_or_partner for ledgers; unfold to open a line)"),
         ),
         cannot=(
-            ("Make GST returns (GSTR-1, GSTR-3B)",
-             "this Odoo has no GSTR report; Claude gives the GST figures from the tax report instead"),
+            ("File tax returns (for example GSTR-1 / GSTR-3B in India)",
+             "filing formats depend on the country; Claude gives the figures from Odoo's tax report instead"),
             ("Show a whole ledger with every entry at once",
              "it is too long for one answer; Claude opens one account or partner at a time"),
             ("Count draft entries in a report", "Odoo's reports count only posted entries; Claude says when drafts exist"),

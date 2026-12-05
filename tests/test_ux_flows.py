@@ -12,10 +12,10 @@ from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 
 from conftest import AUDIT_FIELDS, CHATTER_FIELDS, FakeOdoo, _f
-from sahajta_odoo_mcp import guide
-from sahajta_odoo_mcp.errors import ConfirmationRequired, OdooError, PolicyViolation, ValidationFailed
-from sahajta_odoo_mcp.schema import REFRESH_MIN_SECONDS
-from sahajta_odoo_mcp.tools import INSTRUCTIONS, register_tools
+from odoo_preview_mcp import guide
+from odoo_preview_mcp.errors import ConfirmationRequired, OdooError, PolicyViolation, ValidationFailed
+from odoo_preview_mcp.schema import REFRESH_MIN_SECONDS
+from odoo_preview_mcp.tools import INSTRUCTIONS, register_tools
 from test_service_offline import LEAD, make_service, make_shared
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -157,7 +157,7 @@ def accounting(fake: FakeOdoo) -> FakeOdoo:
     }
     fake.defaults["account.move.send.wizard"] = {"move_id": 20}
     fake.filled["account.move.send.wizard"] = {
-        "mail_partner_ids": [1], "subject": "Sahajta Invoice (Ref INV/2026/00020)", "template_id": 13,
+        "mail_partner_ids": [1], "subject": "Example Co Invoice (Ref INV/2026/00020)", "template_id": 13,
         "mail_attachments_widget": [{"id": "placeholder_INV_2026_00020.pdf", "name": "INV_2026_00020.pdf", "placeholder": True}],
         "sending_method_checkboxes": {"email": {"checked": True, "label": "by Email"}, "snailmail": {"checked": False, "label": "by Post"}},
         "body": "<p>Dear Acme Corp,</p><p>Here is your invoice INV/2026/00020 amounting to ₹ 1,180.00.</p>",
@@ -229,7 +229,7 @@ async def test_send_shows_recipients_subject_and_attachments_and_never_presses_s
     preview = await svc.preview_action("account.move", [20], "action_invoice_sent", None)
     dialog = preview["dialog"]
     assert dialog["To (mail_partner_ids)"] == ["Acme Corp <accounts@acme.example>"]
-    assert dialog["Subject (subject)"] == "Sahajta Invoice (Ref INV/2026/00020)"
+    assert dialog["Subject (subject)"] == "Example Co Invoice (Ref INV/2026/00020)"
     assert dialog["E-mail template (template_id)"] == "Invoice: Sending"
     assert dialog["Attachments (mail_attachments_widget)"] == ["INV_2026_00020.pdf"]
     assert dialog["Send (sending_method_checkboxes)"] == ["by Email"]

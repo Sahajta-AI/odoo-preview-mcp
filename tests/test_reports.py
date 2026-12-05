@@ -9,9 +9,9 @@ from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 
 from conftest import FakeOdoo, _line, add_reports
-from sahajta_odoo_mcp import guide
-from sahajta_odoo_mcp.errors import ValidationFailed
-from sahajta_odoo_mcp.tools import INSTRUCTIONS, register_tools
+from odoo_preview_mcp import guide
+from odoo_preview_mcp.errors import ValidationFailed
+from odoo_preview_mcp.tools import INSTRUCTIONS, register_tools
 from test_service_offline import make_service, make_shared
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")

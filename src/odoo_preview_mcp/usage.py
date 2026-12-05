@@ -41,7 +41,7 @@ def sanitize_detail(detail: str | None) -> str | None:
 
 
 class UsageLog:
-    def __init__(self, client: redis.Redis, *, prefix: str = "sahajta-odoo-mcp:", retention_days: int = RETENTION_DAYS):
+    def __init__(self, client: redis.Redis, *, prefix: str = "odoo-preview-mcp:", retention_days: int = RETENTION_DAYS):
         self._r = client
         self._key = f"{prefix}usage:events"
         self._retention = retention_days * 86400
@@ -114,7 +114,7 @@ class UsageLog:
         }
 
 
-def format_report(report: dict, tz: str = "Asia/Kolkata") -> str:
+def format_report(report: dict, tz: str = "UTC") -> str:
     """Plain-text version of report() for the terminal."""
     from zoneinfo import ZoneInfo
 
@@ -124,7 +124,7 @@ def format_report(report: dict, tz: str = "Asia/Kolkata") -> str:
         moment = datetime.fromtimestamp(iso_or_ts, UTC) if isinstance(iso_or_ts, (int, float)) else datetime.fromisoformat(iso_or_ts)
         return moment.astimezone(zone).strftime("%d %b %H:%M")
 
-    lines = [f"Sahajta Odoo connector: usage over the last {report['period_days']} day(s)", ""]
+    lines = [f"Odoo connector: usage over the last {report['period_days']} day(s)", ""]
     lines.append(
         f"Tool calls: {report['tool_calls']}   errors: {report['errors']}   blocked by safety rules: {report['blocked']}"
     )

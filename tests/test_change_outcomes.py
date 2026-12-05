@@ -21,10 +21,10 @@ import pytest
 import redis
 
 from conftest import SALE_ORDER_FORM, FakeOdoo
-from sahajta_odoo_mcp import service as service_module
-from sahajta_odoo_mcp import state as state_module
-from sahajta_odoo_mcp.confirm import ConfirmationSigner
-from sahajta_odoo_mcp.errors import (
+from odoo_preview_mcp import service as service_module
+from odoo_preview_mcp import state as state_module
+from odoo_preview_mcp.confirm import ConfirmationSigner
+from odoo_preview_mcp.errors import (
     ConfirmationRequired,
     NotSent,
     OdooError,
@@ -32,8 +32,8 @@ from sahajta_odoo_mcp.errors import (
     PolicyViolation,
     StateUnavailable,
 )
-from sahajta_odoo_mcp.ratelimit import RateLimiter
-from sahajta_odoo_mcp.state import MemoryState, RedisState, SQLiteState
+from odoo_preview_mcp.ratelimit import RateLimiter
+from odoo_preview_mcp.state import MemoryState, RedisState, SQLiteState
 from test_service_offline import LEAD, changes, make_service, make_shared
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -462,7 +462,7 @@ async def test_rate_limits_let_calls_through_when_redis_is_down(fake, caplog):
     shared = make_shared()
     shared.limiter = RateLimiter(1, 1, state=RedisState(DownRedis()))
     svc = make_service(fake, shared)
-    with caplog.at_level(logging.WARNING, logger="sahajta_odoo_mcp.state"):
+    with caplog.at_level(logging.WARNING, logger="odoo_preview_mcp.state"):
         for _ in range(3):
             await svc.whoami()
     assert "rate limit not applied" in caplog.text

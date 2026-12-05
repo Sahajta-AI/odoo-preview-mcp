@@ -197,7 +197,7 @@ SERVER_ACTION_MODEL = "ir.actions.server"
 
 # Accounting setup: new records may be created (with the usual field rules). Records already in Odoo get only the
 # edits in SETUP_EDIT_FIELDS: entries already use them, so a rate, an account type or a journal's code would change
-# past reports and GST returns. What may be set on creation is not limited by that list.
+# past reports and tax returns. What may be set on creation is not limited by that list.
 ACCOUNTING_SETUP_MODELS: frozenset[str] = frozenset(
     {"account.account", "account.tax", "account.fiscal.position", "account.journal"}
 )
@@ -762,7 +762,7 @@ class SafetyPolicy:
             kind = _SETUP_NAMES[model].lower()
             return (
                 f"cannot be changed through Claude on {kind} already in Odoo: entries already use them, so the change "
-                f"would alter past reports and GST returns. A person can do it in Odoo. On existing {kind} Claude can "
+                f"would alter past reports and tax returns. A person can do it in Odoo. On existing {kind} Claude can "
                 f"change only: {', '.join(sorted(setup_edits))}"
             )
         if model == SETTINGS_MODEL:
@@ -1031,7 +1031,7 @@ class SafetyPolicy:
                     if value in ACCOUNTING_SETUP_MODELS:
                         raise PolicyViolation(
                             f"dialogs cannot act on {_SETUP_NAMES[value].lower()} already in Odoo: a dialog could "
-                            "change setup that entries already use, which changes past reports and GST returns. "
+                            "change setup that entries already use, which changes past reports and tax returns. "
                             "Do it in Odoo"
                         )
                 elif key in ("lang", "tz") and not (isinstance(value, str) and len(value) <= 64):
@@ -1103,7 +1103,7 @@ def _setup_edit_warnings(model: str, names: list[str], values: Iterable[dict] | 
         if False in actives:
             warnings.append("Switching the tax off hides it on new invoices, bills and orders: products and fiscal "
                             "positions that have it stop adding it to new lines. Documents already made keep it, and "
-                            "past reports and GST returns do not change. It can be switched on again.")
+                            "past reports and tax returns do not change. It can be switched on again.")
         if True in actives:
             warnings.append("Switching the tax on lets new invoices, bills and orders use it again, also through the "
                             "products and fiscal positions that have it.")
@@ -1164,7 +1164,7 @@ def _settings_field_block_reason(name: str) -> str | None:
         )
     if _IDENTITY_FIELD_RE.search(name):
         return (
-            "is part of the company's identity (name, address, GSTIN/VAT, PAN, bank, logo, e-mail, phone). A person "
+            "is part of the company's identity (name, address, tax ID (VAT/GSTIN), registration numbers, bank, logo, e-mail, phone). A person "
             "changes it in Odoo, on the company"
         )
     if _SECURITY_SETTING_RE.search(name):

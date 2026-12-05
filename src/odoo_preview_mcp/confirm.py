@@ -40,7 +40,7 @@ class ConfirmationSigner:
     def __init__(self, secret: bytes, ttl_seconds: int = DEFAULT_TTL_SECONDS, state: SharedState | None = None):
         if len(secret) < 16:
             raise ValueError("confirmation secret too short")
-        self._key = hashlib.sha256(b"sahajta-odoo-mcp/confirm/v1" + secret).digest()
+        self._key = hashlib.sha256(b"odoo-preview-mcp/confirm/v1" + secret).digest()
         self._ttl = ttl_seconds
         self.valid_for = duration_text(ttl_seconds)  # for texts: "valid 1 hour"
         # Tokens are single-use: one approval = one change (no duplicate creates or repeated e-mails).

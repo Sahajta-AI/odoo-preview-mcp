@@ -4,7 +4,6 @@
 .venv
 data
 tests
-docs/signin-page.jpg
 Dockerfile
 docker-compose.yml
 .dockerignore

@@ -14,7 +14,7 @@ The connector acts **as the person who signs in**, with exactly their Odoo permi
 * Avoid connecting with **administrator** accounts. Admins can read everything (all salaries, all invoices),
   and that data then flows into Claude conversations.
 * Only internal users can connect; portal/customer accounts are refused automatically.
-* Restrict sign-ins to company e-mails with `MCP_ALLOWED_LOGIN_DOMAINS=sahajta.ai`.
+* Restrict sign-ins to company e-mails with `MCP_ALLOWED_LOGIN_DOMAINS=example.com`.
 * For extra caution, block sensitive apps for everyone with `MCP_BLOCKED_MODELS` (e.g. `hr.payslip*,hr.contract*`).
 
 ## 3. Review Odoo automations before enabling changes

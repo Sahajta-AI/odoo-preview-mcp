@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     mcp_allow_archive: bool = False
     mcp_allow_cancel_actions: bool = False
     mcp_allow_outbound_messages: bool = False
+    mcp_display_name: str = Field(
+        default="Odoo", max_length=60,
+        description="Name shown to people on the sign-in and upload pages and in Claude, e.g. 'Acme Odoo'.",
+    )
     mcp_allow_custom_fields: bool = Field(
         default=False,
         description="Lets Claude add custom fields (named x_mcp_...), place them on a form and remove them again.",
@@ -89,11 +93,11 @@ class Settings(BaseSettings):
     mcp_writes_per_minute: int = Field(default=30, ge=1)
     mcp_audit_log_file: str | None = None
     mcp_default_timezone: str = Field(
-        default="UTC", description="Time zone used when the Odoo user has none set, e.g. Asia/Kolkata."
+        default="UTC", description="Time zone used when the Odoo user has none set, e.g. Europe/Brussels."
     )
 
     # --- HTTP / connector mode --------------------------------------------------------
-    mcp_public_url: str | None = Field(default=None, description="Public https URL of this server, e.g. https://odoo-mcp.sahajta.ai")
+    mcp_public_url: str | None = Field(default=None, description="Public https URL of this server, e.g. https://odoo-mcp.example.com")
     mcp_host: str = "0.0.0.0"
     mcp_port: int = 8000
     mcp_secret: SecretStr | None = Field(default=None, description="Long random secret used to sign and encrypt tokens.")
@@ -103,7 +107,7 @@ class Settings(BaseSettings):
     mcp_data_dir: str = "./data"
     mcp_allowed_redirect_uris: CsvList = Field(default_factory=lambda: list(DEFAULT_REDIRECT_URIS))
     mcp_allowed_login_domains: CsvList = Field(
-        default_factory=list, description="If set, only Odoo logins ending in these domains may connect, e.g. sahajta.ai"
+        default_factory=list, description="If set, only Odoo logins ending in these domains may connect, e.g. example.com"
     )
     mcp_allowed_logins: CsvList = Field(
         default_factory=list, description="If set, only these exact Odoo logins may connect (checked with the domains)."
@@ -148,7 +152,7 @@ class Settings(BaseSettings):
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f"MCP_DEFAULT_TIMEZONE {value!r} is not a time zone name such as Asia/Kolkata") from exc
+            raise ValueError(f"MCP_DEFAULT_TIMEZONE {value!r} is not a time zone name such as Europe/Brussels") from exc
         return value
 
     @model_validator(mode="after")

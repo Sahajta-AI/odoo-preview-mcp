@@ -8,7 +8,7 @@ import sys
 import time
 from typing import Any
 
-_logger = logging.getLogger("sahajta_odoo_mcp.audit")
+_logger = logging.getLogger("odoo_preview_mcp.audit")
 
 
 class AuditLog:

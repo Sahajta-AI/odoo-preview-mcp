@@ -6,9 +6,9 @@ import copy
 
 import pytest
 
-from sahajta_odoo_mcp import confirm as confirm_module
-from sahajta_odoo_mcp.confirm import DEFAULT_TTL_SECONDS, ConfirmationSigner, canonical
-from sahajta_odoo_mcp.errors import ConfirmationRequired
+from odoo_preview_mcp import confirm as confirm_module
+from odoo_preview_mcp.confirm import DEFAULT_TTL_SECONDS, ConfirmationSigner, canonical
+from odoo_preview_mcp.errors import ConfirmationRequired
 
 SECRET = b"s" * 32
 

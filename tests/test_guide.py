@@ -17,11 +17,11 @@ from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 
 from conftest import FakeOdoo, build_settings
-from sahajta_odoo_mcp import guide
-from sahajta_odoo_mcp import policy as policy_module
-from sahajta_odoo_mcp.errors import OdooError, PolicyViolation, RateLimited, ValidationFailed
-from sahajta_odoo_mcp.policy import SafetyPolicy
-from sahajta_odoo_mcp.tools import INSTRUCTIONS, register_tools
+from odoo_preview_mcp import guide
+from odoo_preview_mcp import policy as policy_module
+from odoo_preview_mcp.errors import OdooError, PolicyViolation, RateLimited, ValidationFailed
+from odoo_preview_mcp.policy import SafetyPolicy
+from odoo_preview_mcp.tools import INSTRUCTIONS, register_tools
 from test_service_offline import make_service, make_shared
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
@@ -141,11 +141,11 @@ def test_read_only_moves_every_change_to_cannot():
     ],
 )
 def test_a_switch_moves_its_abilities_and_the_persons_own_steps(topic, ability, switch, own_step):
-    off = guide.render(topic, build_settings(**SWITCHES_OFF, mcp_admin_contact="Pranamya"))
+    off = guide.render(topic, build_settings(**SWITCHES_OFF, mcp_admin_contact="Sam"))
     on = guide.render(topic, build_settings(**SWITCHES_OFF, **{switch: True}))
     assert mentions(on["can"], ability) and not mentions(on["cannot"], ability)
     blocked = next(line for line in off["cannot"] if ability in line)
-    assert "switched off for Claude" in blocked and "Ask Pranamya to switch it on" in blocked
+    assert "switched off for Claude" in blocked and "Ask Sam to switch it on" in blocked
     assert not mentions(off["can"], ability)
     # the person's own steps for it are shown only while Claude may not do it
     assert mentions(off["yourself"], own_step) and not mentions(on["yourself"], own_step)
