@@ -44,6 +44,7 @@ integration (this one, Odoo's own MCP, or any community server) can connect.
 | `odoo_preview_delete` → `odoo_delete` | Delete a never-numbered draft invoice/bill, a cancelled quotation or an archived lead | read_write |
 | `odoo_add_note` | Log an internal note in the chatter (nobody is e-mailed) | read_write |
 | `odoo_upload_link` → `odoo_uploaded_files` | A private 1-hour page where the person uploads files or a folder (up to 4 MB a file) into Odoo; Claude then reads them and moves each onto its record after one approval | read_write, company connector |
+| `odoo_preview_custom_field` → `odoo_add_custom_field`, `odoo_preview_place_field` → `odoo_place_field`, `odoo_preview_remove_custom_field` → `odoo_remove_custom_field` | Add a custom field (named `x_mcp_…`), place it on a form after a chosen field, shown always or only when a rule holds, and remove both again. Forms are never edited freely | read_write + `MCP_ALLOW_CUSTOM_FIELDS` |
 | `odoo_preview_message` → `odoo_send_message` | Message a record's followers (e-mails customers) | read_write + outbound |
 
 Because it works on Odoo's generic model API, it covers **every installed app**: CRM, Sales, Invoicing,

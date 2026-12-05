@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     mcp_allow_archive: bool = False
     mcp_allow_cancel_actions: bool = False
     mcp_allow_outbound_messages: bool = False
+    mcp_allow_custom_fields: bool = Field(
+        default=False,
+        description="Lets Claude add custom fields (named x_mcp_...), place them on a form and remove them again.",
+    )
     mcp_admin_contact: str = Field(
         default="your administrator", description="Who people should ask to switch something on for Claude; named in refusals."
     )

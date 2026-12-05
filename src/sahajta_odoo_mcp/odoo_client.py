@@ -38,6 +38,10 @@ _NEVER_SENT = ("unlink", "uninstall", "sudo")
 # module says) and only for explicit ids. The service's delete tool is its only caller.
 _DELETABLE_MODELS = frozenset({"account.move", "sale.order", "crm.lead"})
 _MAX_DELETE_IDS = 100
+# Custom fields and the form additions placing them: only those made through the connector (these names) are ever
+# removed, through remove_connector_views / remove_connector_field, which check the names again in Odoo.
+CONNECTOR_FIELD_PREFIX = "x_mcp_"
+CONNECTOR_VIEW_PREFIX = "sahajta_mcp."
 # Undoing a bank match also deletes the payments linked to the bank line. It goes out only through
 # undo_bank_match(), for one bank line, whose caller (the bank unmatch tool) checks there are no payments.
 _UNDO_MATCH = ("account.bank.statement.line", "action_undo_reconciliation")
@@ -189,6 +193,24 @@ class OdooClient:
         ):
             raise OdooError("refusing to delete: give 1 to 100 record ids", kind="access")
         return await self._send(model, "unlink", ids=list(ids), context=None, kwargs={})
+
+    async def remove_connector_views(self, ids: list[int]) -> Any:
+        """Deletes form additions this connector made (named sahajta_mcp.*), after reading their names in Odoo."""
+        if not (isinstance(ids, list) and 0 < len(ids) <= 20 and all(isinstance(i, int) and not isinstance(i, bool) and i > 0 for i in ids)):
+            raise OdooError("refusing to remove form additions: give 1 to 20 ids", kind="access")
+        rows = await self.call("ir.ui.view", "read", ids=ids, fields=["name"]) or []
+        if len(rows) != len(ids) or any(not str(r.get("name") or "").startswith(CONNECTOR_VIEW_PREFIX) for r in rows):
+            raise OdooError("refusing to remove a form view that this connector did not make", kind="access")
+        return await self._send("ir.ui.view", "unlink", ids=list(ids), context=None, kwargs={})
+
+    async def remove_connector_field(self, field_id: int) -> Any:
+        """Deletes one custom field this connector made (x_mcp_*, a manual field), after reading it in Odoo."""
+        if not (isinstance(field_id, int) and not isinstance(field_id, bool) and field_id > 0):
+            raise OdooError("refusing to remove a field: give one field id", kind="access")
+        rows = await self.call("ir.model.fields", "read", ids=[field_id], fields=["name", "state"]) or []
+        if len(rows) != 1 or not str(rows[0].get("name") or "").startswith(CONNECTOR_FIELD_PREFIX) or rows[0].get("state") != "manual":
+            raise OdooError("refusing to remove a field that this connector did not make", kind="access")
+        return await self._send("ir.model.fields", "unlink", ids=[field_id], context=None, kwargs={})
 
     async def undo_bank_match(self, statement_line_id: int) -> Any:
         """Undoes the matching of one bank line (Odoo's action_undo_reconciliation): the only path that sends it.

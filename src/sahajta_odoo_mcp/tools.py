@@ -590,6 +590,9 @@ def register_tools(
             model=bill_model,
         )
 
+    if settings.mcp_allow_custom_fields:
+        _register_custom_fields(mcp, run, preview, change)
+
     if not settings.mcp_allow_outbound_messages:
         return
 
@@ -616,3 +619,76 @@ def register_tools(
         """Post a message on a record that Odoo e-mails to its followers (customers included), after the person approved
         the odoo_preview_message result."""
         return await run(lambda s: s.send_message(model, record_id, message, confirm_token), model=model)
+
+
+FieldModel = Annotated[str, Field(description="Technical model name of the records, e.g. 'crm.lead'.")]
+FieldLabel = Annotated[str, Field(description="The field's name as people see it, e.g. 'Paid leads a month'.")]
+FieldType = Annotated[
+    str,
+    Field(description="char (short text), text (long text), boolean (yes/no), integer, float, date, datetime, "
+          "selection (dropdown: give options) or many2one (link to one record: give relation)."),
+]
+FieldOptions = Annotated[list[str] | None, Field(description="For a dropdown: its choices in order, e.g. [\"Under 50\", \"50-200\"].")]
+FieldRelation = Annotated[str | None, Field(description="For a many2one: the model it links to, e.g. 'res.partner'.")]
+FieldHelp = Annotated[str | None, Field(description="Optional tooltip text.")]
+CustomField = Annotated[str, Field(description="The custom field's technical name, starting x_mcp_ (from odoo_add_custom_field).")]
+AfterField = Annotated[str, Field(description="Technical name of a field on the form to place it right after.")]
+ShowWhen = Annotated[
+    dict[str, Any] | None,
+    Field(description="Optional rule to show the field only sometimes: {\"field\": <field on the form>, \"is\": <value>}, "
+          "{\"field\": <tags field>, \"has\": <tag name>} or {\"field\": ..., \"is_set\": true}. Leave out to always show it."),
+]
+
+
+def _register_custom_fields(mcp: MCPServer, run, preview, change) -> None:
+    """Custom fields: add one, place it on a form, remove both. Only for MCP_ALLOW_CUSTOM_FIELDS."""
+
+    @mcp.tool(title="Preview adding a custom field", annotations=preview("Preview adding a custom field"), structured_output=False)
+    async def odoo_preview_custom_field(
+        model: FieldModel, label: FieldLabel, field_type: FieldType, options: FieldOptions = None,
+        relation: FieldRelation = None, help: FieldHelp = None,
+    ) -> str:
+        """Show the custom field that would be added to a model (named x_mcp_...), WITHOUT adding it. It shows on no
+        screen until placed with odoo_preview_place_field. Returns a confirm_token for odoo_add_custom_field."""
+        return await run(lambda s: s.preview_custom_field(model, label, field_type, options, relation, help), model="ir.model.fields")
+
+    @mcp.tool(title="Add a custom field", annotations=change("Add a custom field"), structured_output=False)
+    async def odoo_add_custom_field(
+        model: FieldModel, label: FieldLabel, field_type: FieldType, options: FieldOptions = None,
+        relation: FieldRelation = None, help: FieldHelp = None, confirm_token: ConfirmToken = None,
+    ) -> str:
+        """Add the custom field, after the person approved the odoo_preview_custom_field result. Pass exactly the
+        previewed arguments plus its confirm_token."""
+        return await run(
+            lambda s: s.add_custom_field(model, label, field_type, options, relation, help, confirm_token), model="ir.model.fields"
+        )
+
+    @mcp.tool(title="Preview placing a field on a form", annotations=preview("Preview placing a field on a form"), structured_output=False)
+    async def odoo_preview_place_field(
+        model: FieldModel, field: CustomField, after_field: AfterField, show_when: ShowWhen = None,
+    ) -> str:
+        """Show where a custom field would go on the model's form and when it shows, WITHOUT changing the form. The
+        connector writes a small form addition itself; forms are never edited freely. Returns a confirm_token for
+        odoo_place_field."""
+        return await run(lambda s: s.preview_place_field(model, field, after_field, show_when), model="ir.ui.view")
+
+    @mcp.tool(title="Place a field on a form", annotations=change("Place a field on a form"), structured_output=False)
+    async def odoo_place_field(
+        model: FieldModel, field: CustomField, after_field: AfterField, show_when: ShowWhen = None,
+        confirm_token: ConfirmToken = None,
+    ) -> str:
+        """Place the custom field on the form, after the person approved the odoo_preview_place_field result. Pass
+        exactly the previewed arguments plus its confirm_token."""
+        return await run(lambda s: s.place_field(model, field, after_field, show_when, confirm_token), model="ir.ui.view")
+
+    @mcp.tool(title="Preview removing a custom field", annotations=preview("Preview removing a custom field"), structured_output=False)
+    async def odoo_preview_remove_custom_field(model: FieldModel, field: CustomField) -> str:
+        """Show what removing a custom field added through Claude would do (its form addition, and how many records
+        lose their value), WITHOUT removing it. Returns a confirm_token for odoo_remove_custom_field."""
+        return await run(lambda s: s.preview_remove_custom_field(model, field), model="ir.model.fields")
+
+    @mcp.tool(title="Remove a custom field", annotations=change("Remove a custom field"), structured_output=False)
+    async def odoo_remove_custom_field(model: FieldModel, field: CustomField, confirm_token: ConfirmToken = None) -> str:
+        """Remove the custom field and its place on the form, after the person approved the
+        odoo_preview_remove_custom_field result. Values in it are deleted for good."""
+        return await run(lambda s: s.remove_custom_field(model, field, confirm_token), model="ir.model.fields")

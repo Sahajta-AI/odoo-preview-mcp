@@ -32,6 +32,7 @@ import httpx
 
 from . import guide, reports, uploads
 from .accounting import AccountingTools
+from .customfields import CustomFieldTools
 from .audit import AuditLog
 from .config import Settings
 from .confirm import ConfirmationSigner
@@ -464,7 +465,7 @@ class Shared:
     facts_cache: dict = field(default_factory=dict)  # what the guide read from each person's Odoo (see guide.py)
 
 
-class OdooService(AccountingTools):
+class OdooService(AccountingTools, CustomFieldTools):
     def __init__(self, shared: Shared, client: OdooClient, identity: OdooIdentity):
         self.shared = shared
         self.settings = shared.settings

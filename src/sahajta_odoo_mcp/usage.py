@@ -27,7 +27,8 @@ MAX_EVENTS = 50_000
 _QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 _CHANGE_TOOLS = {"odoo_create": "created", "odoo_update": "updated", "odoo_run_action": "buttons", "odoo_add_note": "notes",
                  "odoo_send_message": "messages", "odoo_change_followers": "followers", "odoo_delete": "deleted",
-                 "odoo_upload_page": "uploaded"}
+                 "odoo_upload_page": "uploaded", "odoo_add_custom_field": "custom fields added",
+                 "odoo_place_field": "fields placed on forms", "odoo_remove_custom_field": "custom fields removed"}
 _PER_RECORD = ("odoo_update", "odoo_delete")  # counted per record, the others per call
 
 

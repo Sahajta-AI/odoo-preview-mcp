@@ -329,7 +329,8 @@ def test_unlink_is_named_in_the_client_only_in_its_guard_and_its_delete_path():
         if isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if any(isinstance(n, ast.Constant) and n.value == "unlink" for n in ast.walk(func)):
                 places.append(func.name)
-    assert places == ["delete_records"]
+    # delete_records for leftovers; the two custom-field removals only for what the connector made (names checked in Odoo)
+    assert places == ["delete_records", "remove_connector_views", "remove_connector_field"]
     assert "unlink" in odoo_client._NEVER_SENT
     assert odoo_client._DELETABLE_MODELS == {"account.move", "sale.order", "crm.lead"}
 

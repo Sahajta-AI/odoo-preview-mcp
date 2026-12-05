@@ -126,12 +126,13 @@ def menu_paths_from(menus: Any) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 # Switches: "write" = changes allowed at all; the others also need "write".
-SWITCHES = ("write", "archive", "cancel", "outbound")
+SWITCHES = ("write", "archive", "cancel", "outbound", "fields")
 _OFF = {
     "write": "changes are switched off for Claude on this connection (read-only)",
     "archive": "archiving is switched off for Claude on this connection",
     "cancel": "cancelling, resetting, reversing and marking lost are switched off for Claude on this connection",
     "outbound": "sending e-mails and messages to people is switched off for Claude on this connection",
+    "fields": "adding custom fields is switched off for Claude on this connection",
 }
 
 
@@ -764,6 +765,46 @@ TOPICS: dict[str, Topic] = {
         ),
         related=("accounting_setup", "users_access", "automation"),
     ),
+    "custom_fields": Topic(
+        title="Custom fields on a form",
+        summary="Adding your own fields and showing them on a form",
+        can=(
+            Can("Show the fields a kind of record already has, custom ones included, so nothing is added twice.",
+                "odoo_describe_model with model and query (a word from the field's name)"),
+            Can("Add a custom field to a kind of record (leads, contacts, quotations...): short or long text, yes/no, "
+                "number, date, dropdown with your options, or a link to another record. It starts empty and shows "
+                "nowhere until it is placed.",
+                "odoo_preview_custom_field, then odoo_add_custom_field (named x_mcp_...)", ("fields",)),
+            Can("Place that field on the form, right after a field already there, shown always or only when a rule "
+                "holds (for example only when Service Interested In has Premium Support).",
+                "odoo_preview_place_field with after_field and show_when, then odoo_place_field", ("fields",)),
+            Can("Remove a field added this way, with its place on the form. The values in it are deleted for good; the "
+                "preview says how many records have one.",
+                "odoo_preview_remove_custom_field, then odoo_remove_custom_field", ("fields",)),
+        ),
+        cannot=(
+            ("Edit a form freely: move, hide or rename fields already there, or change tabs and layout",
+             "one wrong edit can break a screen for everyone; Studio shows you the result as you go"),
+            ("Change or remove fields not added through Claude (Studio's x_studio_ fields, Odoo's own)",
+             "other screens, reports or automations may use them"),
+            ("Required, computed or related fields, or fields on lists, kanban cards and reports",
+             "they change how records save and calculate; Studio checks them"),
+        ),
+        yourself=_steps(
+            "Studio: open a record, click the Studio icon (top right), drag a new field onto the form, set its "
+            "options, and use its Invisible setting with a condition for \"show only when\".",
+            "Remove one: in Studio, select the field on the form and click Remove from view; delete the field itself "
+            "under Studio's field list.",
+        ),
+        needs=(
+            "Which kind of record (leads, contacts, quotations...).",
+            "The field's name as people should see it.",
+            "Its type, and for a dropdown its options in order.",
+            "Which field on the form it goes after.",
+            "When it should show: always, or only when another field has a value (which field, which value).",
+        ),
+        related=("crm", "settings", "automation"),
+    ),
     "accounting_setup": Topic(
         title="Accounting setup",
         summary="Accounts, taxes, fiscal positions, journals, lock dates",
@@ -995,7 +1036,7 @@ _ALIASES = {
     "purchases": "vendor_bills", "payment": "payments", "reconciliation": "bank", "file": "files",
     "attachments": "files", "pdf": "files", "mail": "email", "messages": "email", "templates": "email",
     "automations": "automation", "setup": "accounting_setup", "taxes": "accounting_setup", "users": "users_access",
-    "access": "users_access", "deleting": "delete", "report": "reports", "import": "bulk_import",
+    "access": "users_access", "deleting": "delete", "studio": "custom_fields", "fields": "custom_fields", "report": "reports", "import": "bulk_import",
     "sign_in": "connection", "api_key": "connection",
 }
 
@@ -1035,7 +1076,7 @@ class _Writer:
             return False
         return {
             "write": True, "archive": s.mcp_allow_archive, "cancel": s.mcp_allow_cancel_actions,
-            "outbound": s.mcp_allow_outbound_messages,
+            "outbound": s.mcp_allow_outbound_messages, "fields": s.mcp_allow_custom_fields,
         }[switch]
 
     def text(self, template: str) -> str:
@@ -1240,6 +1281,7 @@ def _email(model: str | None) -> str:
 # is switched off or protected fall through to the area of the model they were about.
 TEXT_RULES: tuple[tuple[str, Any], ...] = (
     (r"too many records at once|the limit per change is", "bulk_import"),
+    (r"custom field|on the form|show_when|form addition", "custom_fields"),
     (r"automation rule|server actions can be added", "automation"),  # before delete: "runs when records are deleted"
     (r"\bdelet|removing lines", "delete"),
     (r"company's identity|security, sign-in or audit|install or remove an app|installs or removes an odoo app|"

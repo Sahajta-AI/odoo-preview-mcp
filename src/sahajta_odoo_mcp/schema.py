@@ -81,3 +81,9 @@ class SchemaCache:
 
     def clear(self) -> None:
         self._data.clear()
+
+    def forget(self, model: str) -> None:
+        """Drops this process's cached fields of model, after the connector itself added or removed one there: the
+        next refresh then asks Odoo at once, and its answer replaces the shared copy."""
+        for key in [k for k in self._data if k[3] == model]:
+            del self._data[key]
