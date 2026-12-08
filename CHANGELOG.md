@@ -4,6 +4,19 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-08
+
+### Fixed
+
+- Placing a custom field after a field added in Odoo Studio failed with "cannot be located in parent view", after a
+  preview that said it was fine. Form additions had priority 99 and Studio's changes have 160, so Odoo applied the
+  addition first. Additions now come after every other change to the form, so any field on the form can be used
+  as the place or in the "show only when" rule, Studio's and fields placed through Claude included.
+
+### Added
+
+- Several custom fields can be placed together in one approval, each right after the one before.
+
 ## [0.1.1] - 2026-12-05
 
 ### Fixed
@@ -67,5 +80,6 @@ before it was made general for any company.
 - Odoo 19+ through JSON-2, older Odoo through the legacy JSON-RPC API, detected on its own. Tested on Odoo 19.
 - About 2,300 offline tests, plus live tests against a throwaway Odoo.
 
+[0.1.2]: https://github.com/Sahajta-AI/odoo-preview-mcp/releases/tag/v0.1.2
 [0.1.1]: https://github.com/Sahajta-AI/odoo-preview-mcp/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Sahajta-AI/odoo-preview-mcp/releases/tag/v0.1.0

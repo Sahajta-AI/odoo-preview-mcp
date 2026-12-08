@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "odoo-preview-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "MCP server that lets Claude work in Odoo as the signed-in person, with a preview and an approval before every change."
 readme = "README.md"
 requires-python = ">=3.11"

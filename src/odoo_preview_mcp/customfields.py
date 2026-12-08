@@ -30,6 +30,9 @@ FIELD_TYPES = {
 }
 _MAX_OPTIONS = 50
 _X2MANY = ("many2many", "one2many")
+_MAX_PLACED = 10
+# Studio's changes have priority 160; connector additions come after every change to the form (see _priority).
+_CONNECTOR_PRIORITY = 1000
 
 
 def _slug(text: str, limit: int) -> str:
@@ -240,47 +243,84 @@ class CustomFieldTools:
         self._custom_fields_on()
         model = self._model_for_fields(model)
         fields = await self.validator.fields_of(model, refresh=True)
-        if not isinstance(field, str) or not field.startswith(CONNECTOR_FIELD_PREFIX) or field not in fields:
-            raise ValidationFailed(f"field must be a custom field added through Claude (its name starts with "
-                                   f"{CONNECTOR_FIELD_PREFIX}) that exists on {model}")
+        names = [field] if isinstance(field, str) else field
+        if (not isinstance(names, list) or not 0 < len(names) <= _MAX_PLACED
+                or len(set(map(str, names))) != len(names)):
+            raise ValidationFailed(f"field must be one custom field, or a list of 1 to {_MAX_PLACED} different ones to place "
+                                   "together in that order")
+        for name in names:
+            if not isinstance(name, str) or not name.startswith(CONNECTOR_FIELD_PREFIX) or name not in fields:
+                raise ValidationFailed(f"field must be a custom field added through Claude (its name starts with "
+                                       f"{CONNECTOR_FIELD_PREFIX}) that exists on {model}; {name!r} is not")
+        # The form as Odoo shows it: Studio's changes and earlier connector additions included. The new additions
+        # are applied after every other change to this form (see _priority), so they see exactly this form.
         form_id, arch, root = await self._form(model)
         everywhere = [f.get("name") for f in root.iter("field")]
         top = [f.get("name") for f in _top_fields(root)]
-        if field in everywhere:
-            raise ValidationFailed(f"{fields[field].get('string')} is already on the {model} form")
+        for name in names:
+            if name in everywhere:
+                raise ValidationFailed(f"{fields[name].get('string')} is already on the {model} form")
         if not isinstance(after_field, str) or after_field not in top:
-            names = ", ".join(f"{fields.get(n, {}).get('string') or n} ({n})" for n in dict.fromkeys(top) if n)
-            raise ValidationFailed(f"after_field must be a field on the form to place it after. On the form: {names}")
+            listed = ", ".join(f"{fields.get(n, {}).get('string') or n} ({n})" for n in dict.fromkeys(top) if n)
+            raise ValidationFailed(f"after_field must be a field on the form to place it after. On the form: {listed}")
         if top.count(after_field) != 1:
             raise ValidationFailed(f"{after_field} appears {top.count(after_field)} times on the form; choose a field "
                                    "that appears once")
         where = f"after {fields[after_field].get('string') or after_field}"
         hide, rule = (None, "always shown")
         if show_when is not None:
+            if isinstance(show_when, dict) and show_when.get("field") in names:
+                raise ValidationFailed("show_when: a rule cannot use a field placed in the same step; place that field "
+                                       "first, then place the others with the rule")
             hide, rule = await self._condition(model, fields, top, show_when)
-        name = f"{CONNECTOR_VIEW_PREFIX}{model}.{field}"
-        if await self.client.call(VIEW_MODEL, "search_count", domain=[["name", "=", name]]):
-            raise ValidationFailed(f"a form addition {name} already exists")
-        data = ET.Element("data")
-        # the form's own field, not one with the same name inside a sub-list
-        xpath = ET.SubElement(data, "xpath", {"expr": f"//field[@name='{after_field}'][not(ancestor::field)]", "position": "after"})
-        ET.SubElement(xpath, "field", {"name": field, **({"invisible": hide} if hide else {})})
-        addition = ET.tostring(data, encoding="unicode")
-        values = {"name": name, "model": model, "inherit_id": form_id, "mode": "extension", "priority": 99, "arch": addition}
+        views = []
+        for name in names:
+            view = f"{CONNECTOR_VIEW_PREFIX}{model}.{name}"
+            if await self.client.call(VIEW_MODEL, "search_count", domain=[["name", "=", view]]):
+                raise ValidationFailed(f"a form addition {view} already exists")
+            views.append(view)
+        values = []
+        for index, (name, view) in enumerate(zip(names, views, strict=True)):
+            anchor = after_field if index == 0 else names[index - 1]  # each field right after the one before it
+            data = ET.Element("data")
+            # the form's own field, not one with the same name inside a sub-list
+            xpath = ET.SubElement(data, "xpath", {"expr": f"//field[@name='{anchor}'][not(ancestor::field)]", "position": "after"})
+            ET.SubElement(xpath, "field", {"name": name, **({"invisible": hide} if hide else {})})
+            values.append({"name": view, "model": model, "inherit_id": form_id, "mode": "extension",
+                           "arch": ET.tostring(data, encoding="unicode")})
+        # The approval covers what the person sees (fields, place, rule); the priority is worked out again when placing.
         payload = {"op": "place_field", "who": self.user_key, "values": values}
-        return {"model": model, "field": field, "label": fields[field].get("string") or field, "where": where,
+        labels = [fields[n].get("string") or n for n in names]
+        return {"model": model, "fields": names, "form_id": form_id, "label": "', '".join(labels), "where": where,
                 "rule": rule, "values": values, "payload": payload}
+
+    async def _priority(self, form_id: int) -> int:
+        """A priority after every other change to this form, Studio's included, so a new addition can use their fields.
+
+        Odoo applies the changes to a form from the lowest priority up (then oldest first). Studio's changes have
+        priority 160; with less, Odoo applied the addition first and could not find a field Studio added.
+        """
+        rows = await self.client.call(VIEW_MODEL, "search_read", domain=[["inherit_id", "=", form_id]],
+                                      fields=["priority"], context={"active_test": False}) or []
+        return max([_CONNECTOR_PRIORITY - 1, *(int(r.get("priority") or 0) for r in rows)]) + 1
 
     async def preview_place_field(self, model, field, after_field, show_when=None) -> dict:
         async with self._op("odoo_preview_place_field", "read", model=VIEW_MODEL):
             plan = await self._place_plan(model, field, after_field, show_when)
+            several = len(plan["fields"]) > 1
             return {
-                "preview": f"Place '{plan['label']}' on the {plan['model']} form, {plan['where']}, {plan['rule']}.",
+                "preview": (f"Place '{plan['label']}' on the {plan['model']} form, {plan['where']}"
+                            f"{', in this order' if several else ''}, {plan['rule']}."),
                 "where": plan["where"],
                 "shown": plan["rule"] if plan["rule"] == "always shown" else f"only when {plan['rule']}",
-                "how": f"A small form addition named {plan['values']['name']}, made by the connector, on the main "
-                       f"{plan['model']} form (the one Odoo opens by default). The form itself is not edited, and removing "
-                       "the addition puts it back as it was.",
+                "how": (f"{'Small form additions' if several else 'A small form addition'} named "
+                        f"{', '.join(v['name'] for v in plan['values'])}, made by the connector, on the main {plan['model']} "
+                        "form (the one Odoo opens by default). They are applied after Studio's changes, so fields added "
+                        "in Studio can be used. The form itself is not edited, and removing an addition puts it back "
+                        "as it was."),
+                "later": ("If someone moves the field placed after in Studio, these fields move with it. Studio cannot "
+                          "remove that field, or place something next to a field placed here, while these stay: Odoo "
+                          "refuses that Studio change and the form keeps working."),
                 "confirm_token": self.shared.signer.issue(plan["payload"]),
                 "next_step": "Show the person where the field goes and when it shows. Only if they approve, call "
                              "odoo_place_field with the same arguments plus this confirm_token "
@@ -288,16 +328,26 @@ class CustomFieldTools:
             }
 
     async def place_field(self, model, field, after_field, show_when=None, confirm_token=None) -> dict:
+        names = [field] if isinstance(field, str) else field if isinstance(field, list) else None
         async with self._change("odoo_place_field", model=model if isinstance(model, str) else VIEW_MODEL,
-                                fields=[field] if isinstance(field, str) else None, method="place_field") as attempt:
+                                fields=[n for n in names if isinstance(n, str)] if names else None,
+                                method="place_field") as attempt:
             plan = await self._place_plan(model, field, after_field, show_when)
             token = self._approve(confirm_token, plan["payload"], always=True)
-            await self._send(attempt, token, lambda: self.client.call(VIEW_MODEL, "create", vals_list=[plan["values"]]),
-                             check=lambda: self._view_now(plan["values"]["name"]))
+            first = await self._priority(plan["form_id"])
+            steps = []
+            for index, values in enumerate(plan["values"]):
+                vals = {**values, "priority": first + index}  # later fields after earlier ones
+                steps.append((f"place {plan['fields'][index]}",
+                              lambda vals=vals: self.client.call(VIEW_MODEL, "create", vals_list=[vals])))
+            names_now = [v["name"] for v in plan["values"]]
+            await self._run_steps(attempt, token, steps, lambda: self._views_now(names_now))
             _, _, root = await self._in_time(self._form(plan["model"]), attempt)
-            placed = [f for f in root.iter("field") if f.get("name") == plan["field"]]
+            shown = {f.get("name") for f in root.iter("field")}
+            placed = all(n in shown for n in plan["fields"])
             return {
-                "done": (f"'{plan['label']}' is on the {plan['model']} form, {plan['where']}, {plan['rule']}."
+                "done": (f"'{plan['label']}' {'are' if len(plan['fields']) > 1 else 'is'} on the {plan['model']} form, "
+                         f"{plan['where']}, {plan['rule']}."
                          if placed else "Odoo accepted the form addition, but the field does not show on the form; check in Odoo."),
                 "check": "Open a record in Odoo (reload the page) to see it.",
             }
@@ -380,9 +430,10 @@ class CustomFieldTools:
                 answer["note"] = "Removed; could not read the model's fields back."
             return answer
 
-    async def _view_now(self, name: str) -> str:
-        found = await self.client.call(VIEW_MODEL, "search_count", domain=[["name", "=", name]])
-        return f"The form addition {name} {'exists' if found else 'does not exist'} in Odoo now."
+    async def _views_now(self, names: list[str]) -> str:
+        found = await self.client.call(VIEW_MODEL, "search_read", domain=[["name", "in", names]], fields=["name"]) or []
+        there = {r.get("name") for r in found}
+        return " ".join(f"The form addition {n} {'exists' if n in there else 'does not exist'} in Odoo now." for n in names)
 
     async def _field_now(self, model: str, field: str) -> str:
         self.validator.schema.forget(model)

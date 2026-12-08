@@ -18,11 +18,17 @@ from test_service_offline import make_service
 
 pytestmark = pytest.mark.usefixtures("no_unlink_ever")
 
-FORM = """<form><sheet><group>
-<field name="name"/><field name="partner_id"/><field name="x_studio_service_interested_in_1" widget="many2many_tags"/>
-<field name="expected_revenue"/><field name="priority"/><field name="x_studio_city"/><field name="x_studio_vip"/>
+# Odoo's own lead form, and Studio's changes to it, as on the real database: Studio's fields exist on the form only
+# once Studio's change (priority 160) is applied.
+BASE_FORM = """<form><sheet><group>
+<field name="name"/><field name="partner_id"/>
+<field name="expected_revenue"/><field name="priority"/>
 <field name="tag_ids"><list><field name="name"/></list></field>
 </group></sheet></form>"""
+STUDIO = """<data>
+<xpath expr="//field[@name='partner_id']" position="after"><field name="x_studio_service_interested_in_1" widget="many2many_tags"/></xpath>
+<xpath expr="//field[@name='priority']" position="after"><field name="x_studio_city"/><field name="x_studio_vip"/></xpath>
+</data>"""
 
 
 class FieldsOdoo(FakeOdoo):
@@ -37,8 +43,11 @@ class FieldsOdoo(FakeOdoo):
         self.records["crm.tag"] = {10: {"name": "Premium Support"}, 4: {"name": "AI Consultation"}}
         self.records["ir.model"] = {301: {"model": "crm.lead"}}
         self.records["ir.model.fields"] = {}
-        self.records["ir.ui.view"] = {900: {"name": "crm.lead.form", "model": "crm.lead"}}
-        self.form = FORM
+        self.records["ir.ui.view"] = {
+            900: {"name": "crm.lead.form", "model": "crm.lead", "mode": "primary", "priority": 16},
+            2944: {"name": "Odoo Studio: crm.lead.form customization", "model": "crm.lead", "mode": "extension",
+                   "inherit_id": 900, "priority": 160, "arch_db": STUDIO},
+        }
         self.removed: list[tuple[str, list[int]]] = []
 
     def _matching(self, model, domain):
@@ -46,6 +55,8 @@ class FieldsOdoo(FakeOdoo):
             have = rec.get(field)
             if op == "=":
                 return have == value
+            if op == "in":
+                return have in value
             if op == "=like":
                 return str(have).startswith(value.rstrip("%"))
             if op == "ilike":
@@ -67,6 +78,27 @@ class FieldsOdoo(FakeOdoo):
             return sum(1 for r in self._store(model).values() if r.get(domain[0][0]))
         return super()._m_search_count(model, ids, context, domain=domain, **kw)
 
+    @property
+    def form(self) -> str:
+        """The form as Odoo builds it: its changes applied from the lowest priority up, then oldest first."""
+        arch = BASE_FORM
+        changes = sorted((v.get("priority", 16), i) for i, v in self.records["ir.ui.view"].items() if v.get("inherit_id") == 900)
+        for _, i in changes:
+            for xpath in ET.fromstring(self.records["ir.ui.view"][i]["arch_db"]).findall("xpath"):
+                after = xpath.get("expr").split("'")[1]
+                if f'<field name="{after}"' not in arch:
+                    raise OdooError(f"Element '<xpath expr=\"{xpath.get('expr')}\">' cannot be located in parent view",
+                                    kind="validation")
+                for added in xpath:
+                    rule = added.get("invisible") or ""
+                    for used in re.findall(r"[a-z_][a-z0-9_]*", rule):
+                        if used.startswith("x_") and f'<field name="{used}"' not in arch:
+                            raise OdooError(f"Field '{used}' used in modifier 'invisible' ({rule}) must be present in view",
+                                            kind="validation")
+                added = "".join(ET.tostring(a, encoding="unicode").strip() for a in xpath)
+                arch = re.sub(rf'(<field name="{after}"[^>]*/>)', lambda m: m.group(1) + added, arch, count=1)
+        return arch
+
     def _m_get_views(self, model, ids, context, views=None, options=None):
         return {"views": {"form": {"id": 900, "arch": self.form}}}
 
@@ -81,19 +113,20 @@ class FieldsOdoo(FakeOdoo):
             vals_list = [{**vals, "model": "crm.lead"}]  # Odoo stores the model's name with the field
         if model == "ir.ui.view":
             [vals] = vals_list
-            vals_list = [{**vals, "arch_db": vals["arch"]}]  # Odoo keeps the addition's text
-            xpath = ET.fromstring(vals["arch"]).find("xpath")
-            after = xpath.get("expr").split("'")[1]
-            assert xpath.get("expr").endswith("[not(ancestor::field)]")
-            added = ET.tostring(xpath[0], encoding="unicode")
-            self.form = re.sub(rf'(<field name="{after}"[^>]*/>)', lambda m: m.group(1) + added, self.form, count=1)
+            assert ET.fromstring(vals["arch"]).find("xpath").get("expr").endswith("[not(ancestor::field)]")
+            [new] = super()._m_create(model, ids, context, vals_list=[{**vals, "arch_db": vals["arch"]}], **kw)
+            try:
+                self.form  # noqa: B018 - Odoo checks the whole form with the new change before it keeps it
+            except OdooError:
+                self.records["ir.ui.view"].pop(new)
+                raise
+            return [new]
         return super()._m_create(model, ids, context, vals_list=vals_list, **kw)
 
     async def remove_connector_views(self, ids):
         self.removed.append(("ir.ui.view", ids))
         for i in ids:
             self.records["ir.ui.view"].pop(i)
-        self.form = FORM
 
     async def remove_connector_field(self, field_id):
         self.removed.append(("ir.model.fields", [field_id]))
@@ -318,3 +351,115 @@ async def test_a_field_an_automation_step_sets_is_not_removed(fake):
     fake.records["ir.actions.server"] = {77: {"name": "Mark paid leads", "update_field_id": field_id}}
     with pytest.raises(PolicyViolation, match="Mark paid leads"):
         await svc.preview_remove_custom_field("crm.lead", "x_mcp_paid_leads_a_month")
+
+
+# ---------------------------------------------------------------- placing after Studio's changes
+
+BIG = dict(model="crm.lead", label="Biggest problem", field_type="selection", options=["Slow follow-up", "Other"])
+BOTH = ["x_mcp_paid_leads_a_month", "x_mcp_biggest_problem"]
+
+
+async def add_both(svc):
+    await add_paid(svc)
+    await svc.add_custom_field(**BIG, confirm_token=(await svc.preview_custom_field(**BIG))["confirm_token"])
+
+
+def top_order(fake) -> list[str]:
+    return re.findall(r'<field name="([a-z_0-9]+)"', fake.form.split("<list>")[0])
+
+
+def placed_views(fake) -> list[dict]:
+    return [v for _, v in sorted(fake.records["ir.ui.view"].items()) if v["name"].startswith("mcp_connector.")]
+
+
+async def test_two_fields_go_right_after_a_studio_field_in_order_shown_for_warm_chain(fake):
+    """The case that failed: Odoo applied the addition before Studio's change and could not find the Studio field."""
+    svc = svc_for(fake)
+    await add_both(svc)
+    shown = await svc.preview_place_field("crm.lead", BOTH, "x_studio_service_interested_in_1", WARM)
+    assert shown["preview"] == ("Place 'Paid leads a month', 'Biggest problem' on the crm.lead form, after Service "
+                                "Interested In, in this order, Service Interested In has 'Premium Support'.")
+    assert "after Studio's changes" in shown["how"]
+    done = await svc.place_field("crm.lead", BOTH, "x_studio_service_interested_in_1", WARM, shown["confirm_token"])
+    assert done["done"].startswith("'Paid leads a month', 'Biggest problem' are on the crm.lead form")
+    order = top_order(fake)
+    i = order.index("x_studio_service_interested_in_1")
+    assert order[i:i + 3] == ["x_studio_service_interested_in_1", *BOTH]
+    first, second = placed_views(fake)
+    assert first["priority"] > 160 and second["priority"] == first["priority"] + 1
+    assert "@name='x_mcp_paid_leads_a_month'" in second["arch_db"], "the second goes right after the first"
+    for view in (first, second):
+        assert ET.fromstring(view["arch_db"]).find("xpath/field").get("invisible") == "10 not in x_studio_service_interested_in_1"
+
+
+async def test_an_mcp_field_can_go_after_and_depend_on_another_mcp_field(fake):
+    svc = svc_for(fake)
+    await add_both(svc)
+    first = await svc.preview_place_field("crm.lead", "x_mcp_paid_leads_a_month", "x_studio_city", {"field": "x_studio_vip", "is": True})
+    await svc.place_field("crm.lead", "x_mcp_paid_leads_a_month", "x_studio_city", {"field": "x_studio_vip", "is": True},
+                          first["confirm_token"])
+    rule = {"field": "x_mcp_paid_leads_a_month", "is": "200+"}
+    second = await svc.preview_place_field("crm.lead", "x_mcp_biggest_problem", "x_mcp_paid_leads_a_month", rule)
+    await svc.place_field("crm.lead", "x_mcp_biggest_problem", "x_mcp_paid_leads_a_month", rule, second["confirm_token"])
+    order = top_order(fake)
+    assert order[order.index("x_studio_city") + 1:order.index("x_studio_city") + 3] == BOTH
+
+
+async def test_additions_come_after_every_other_change_to_the_form(fake):
+    fake.records["ir.ui.view"][3000] = {"name": "some_module.crm_lead_form", "model": "crm.lead", "mode": "extension",
+                                        "inherit_id": 900, "priority": 5000, "arch_db": "<data/>"}
+    svc = svc_for(fake)
+    await add_paid(svc)
+    shown = await svc.preview_place_field("crm.lead", "x_mcp_paid_leads_a_month", "name", None)
+    await svc.place_field("crm.lead", "x_mcp_paid_leads_a_month", "name", None, shown["confirm_token"])
+    assert placed_views(fake)[0]["priority"] == 5001
+
+
+async def test_a_form_change_after_the_preview_does_not_make_the_placing_fail(fake):
+    svc = svc_for(fake)
+    await add_paid(svc)
+    shown = await svc.preview_place_field("crm.lead", "x_mcp_paid_leads_a_month", "x_studio_city", None)
+    fake.records["ir.ui.view"][3001] = {"name": "Studio again", "model": "crm.lead", "mode": "extension",
+                                        "inherit_id": 900, "priority": 2000, "arch_db": "<data/>"}
+    done = await svc.place_field("crm.lead", "x_mcp_paid_leads_a_month", "x_studio_city", None, shown["confirm_token"])
+    assert done["done"].startswith("'Paid leads a month' is on the crm.lead form")
+    assert placed_views(fake)[0]["priority"] == 2001
+
+
+async def test_studio_moving_the_field_before_takes_the_placed_fields_along(fake):
+    svc = svc_for(fake)
+    await add_both(svc)
+    shown = await svc.preview_place_field("crm.lead", BOTH, "x_studio_service_interested_in_1", WARM)
+    await svc.place_field("crm.lead", BOTH, "x_studio_service_interested_in_1", WARM, shown["confirm_token"])
+    # someone moves Service Interested In below Priority in Studio, and adds a field there
+    fake.records["ir.ui.view"][2944]["arch_db"] = STUDIO.replace("@name='partner_id'", "@name='priority'")
+    order = top_order(fake)
+    i = order.index("x_studio_service_interested_in_1")
+    assert i > order.index("priority") and order[i + 1:i + 3] == BOTH
+
+
+@pytest.mark.parametrize(("field", "show_when", "match"), [
+    ([], None, "list of 1 to 10"),
+    (["x_mcp_paid_leads_a_month", "x_mcp_paid_leads_a_month"], None, "list of 1 to 10 different"),
+    ([f"x_mcp_{i}" for i in range(11)], None, "list of 1 to 10"),
+    (["x_mcp_paid_leads_a_month", "x_studio_city"], None, "'x_studio_city' is not"),
+    (BOTH, {"field": "x_mcp_paid_leads_a_month", "is": "200+"}, "cannot use a field placed in the same step"),
+])
+async def test_groups_that_cannot_be_placed_are_refused(fake, field, show_when, match):
+    svc = svc_for(fake)
+    await add_both(svc)
+    with pytest.raises(ValidationFailed, match=match):
+        await svc.preview_place_field("crm.lead", field, "name", show_when)
+    assert not placed_views(fake)
+
+
+async def test_a_group_member_placed_after_another_cannot_be_removed_before_it(fake):
+    svc = svc_for(fake)
+    await add_both(svc)
+    shown = await svc.preview_place_field("crm.lead", BOTH, "name", None)
+    await svc.place_field("crm.lead", BOTH, "name", None, shown["confirm_token"])
+    with pytest.raises(PolicyViolation, match="x_mcp_biggest_problem is placed right after this field"):
+        await svc.preview_remove_custom_field("crm.lead", "x_mcp_paid_leads_a_month")
+    shown = await svc.preview_remove_custom_field("crm.lead", "x_mcp_biggest_problem")
+    await svc.remove_custom_field("crm.lead", "x_mcp_biggest_problem", shown["confirm_token"])
+    assert "x_mcp_paid_leads_a_month" in top_order(fake), "the form still builds"
