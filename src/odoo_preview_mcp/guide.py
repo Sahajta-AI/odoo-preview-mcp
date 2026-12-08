@@ -775,8 +775,9 @@ TOPICS: dict[str, Topic] = {
                 "number, date, dropdown with your options, or a link to another record. It starts empty and shows "
                 "nowhere until it is placed.",
                 "odoo_preview_custom_field, then odoo_add_custom_field (named x_mcp_...)", ("fields",)),
-            Can("Place that field on the form, right after a field already there, shown always or only when a rule "
-                "holds (for example only when the Tags field has 'Premium Support').",
+            Can("Place that field on the form, right after any field already there (Studio's fields and fields placed "
+                "through Claude too), shown always or only when a rule on any field of the form holds (for example only "
+                "when the Tags field has 'Premium Support'). Several fields can be placed together, in order.",
                 "odoo_preview_place_field with after_field and show_when, then odoo_place_field", ("fields",)),
             Can("Remove a field added this way, with its place on the form. The values in it are deleted for good; the "
                 "preview says how many records have one.",

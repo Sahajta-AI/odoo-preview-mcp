@@ -632,10 +632,16 @@ FieldOptions = Annotated[list[str] | None, Field(description="For a dropdown: it
 FieldRelation = Annotated[str | None, Field(description="For a many2one: the model it links to, e.g. 'res.partner'.")]
 FieldHelp = Annotated[str | None, Field(description="Optional tooltip text.")]
 CustomField = Annotated[str, Field(description="The custom field's technical name, starting x_mcp_ (from odoo_add_custom_field).")]
-AfterField = Annotated[str, Field(description="Technical name of a field on the form to place it right after.")]
+PlacedFields = Annotated[
+    str | list[str],
+    Field(description="The custom field's technical name, starting x_mcp_ (from odoo_add_custom_field). To place several "
+          "together, a list of them in the order they should appear (up to 10); they share the same rule."),
+]
+AfterField = Annotated[str, Field(description="Technical name of a field on the form to place it right after: any field on "
+                                              "the form, including fields added in Studio or placed through Claude.")]
 ShowWhen = Annotated[
     dict[str, Any] | None,
-    Field(description="Optional rule to show the field only sometimes: {\"field\": <field on the form>, \"is\": <value>}, "
+    Field(description="Optional rule to show the field only sometimes: {\"field\": <any field on the form, Studio's and Claude's too>, \"is\": <value>}, "
           "{\"field\": <tags field>, \"has\": <tag name>} or {\"field\": ..., \"is_set\": true}. Leave out to always show it."),
 ]
 
@@ -665,7 +671,7 @@ def _register_custom_fields(mcp: MCPServer, run, preview, change) -> None:
 
     @mcp.tool(title="Preview placing a field on a form", annotations=preview("Preview placing a field on a form"), structured_output=False)
     async def odoo_preview_place_field(
-        model: FieldModel, field: CustomField, after_field: AfterField, show_when: ShowWhen = None,
+        model: FieldModel, field: PlacedFields, after_field: AfterField, show_when: ShowWhen = None,
     ) -> str:
         """Show where a custom field would go on the model's form and when it shows, WITHOUT changing the form. The
         connector writes a small form addition itself; forms are never edited freely. Returns a confirm_token for
@@ -674,7 +680,7 @@ def _register_custom_fields(mcp: MCPServer, run, preview, change) -> None:
 
     @mcp.tool(title="Place a field on a form", annotations=change("Place a field on a form"), structured_output=False)
     async def odoo_place_field(
-        model: FieldModel, field: CustomField, after_field: AfterField, show_when: ShowWhen = None,
+        model: FieldModel, field: PlacedFields, after_field: AfterField, show_when: ShowWhen = None,
         confirm_token: ConfirmToken = None,
     ) -> str:
         """Place the custom field on the form, after the person approved the odoo_preview_place_field result. Pass

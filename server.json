@@ -3,7 +3,7 @@
   "name": "io.github.Sahajta-AI/odoo-preview-mcp",
   "title": "Odoo (preview and approve)",
   "description": "Work in Odoo as the signed-in user, with a preview and a signed approval before changes.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "repository": {
     "url": "https://github.com/Sahajta-AI/odoo-preview-mcp",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "odoo-preview-mcp",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         { "name": "ODOO_URL", "description": "Your Odoo address, e.g. https://mycompany.odoo.com", "isRequired": true, "format": "string" },
