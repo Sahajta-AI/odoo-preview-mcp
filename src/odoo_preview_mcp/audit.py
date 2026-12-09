@@ -8,6 +8,8 @@ import sys
 import time
 from typing import Any
 
+from .usage import sanitize_detail
+
 _logger = logging.getLogger("odoo_preview_mcp.audit")
 
 
@@ -52,7 +54,9 @@ class AuditLog:
         if method:
             entry["method"] = method
         if detail:
-            entry["detail"] = detail[:300]
+            # Odoo error messages can quote what was asked (names, values): keep the gist only,
+            # with the same rule as the usage history.
+            entry["detail"] = sanitize_detail(detail)
         if self._usage is not None:
             self._usage.record(entry)
         line = json.dumps(entry, default=str)

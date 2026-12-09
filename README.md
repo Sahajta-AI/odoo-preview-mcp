@@ -25,7 +25,7 @@ All company data lives in Odoo, so the server is built safety-first:
 | **Read-only unless you switch it on** | The default mode shows only tools that read. Change tools do not appear until you set `MCP_ACCESS_MODE=read_write`. |
 | **Workflows stay intact** | Status fields (`state`) cannot be written directly. Claude can press only real Odoo buttons (Confirm, Validate, …). Cancel, reset, archive and e-mail buttons are off by default. |
 | **Secrets stay secret** | Passwords, API keys, tokens and system settings are never readable. In company mode, the Odoo keys the server stores are encrypted. |
-| **Audit trail** | The server logs every call: who, which tool, model, record ids, field names and the outcome. It does not log field values or keys, but an error message in the log (up to 300 characters) can quote what was asked. |
+| **Audit trail** | The server logs every call: who, which tool, model, record ids, field names and the outcome. It does not log field values or keys. An error message is kept as its gist (up to 200 characters), with quoted text replaced by '…', so it cannot carry what was asked. |
 
 The full list of protections and the threat model are in [docs/SECURITY.md](https://github.com/Sahajta-AI/odoo-preview-mcp/blob/main/docs/SECURITY.md).
 
