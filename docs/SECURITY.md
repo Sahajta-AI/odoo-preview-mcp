@@ -34,7 +34,8 @@ anything without a preview and an approval** (internal notes aside; see layer 5)
    keeps cookies, so one person's Odoo session can never be attached to another person's request.
 8. **Audit.** Odoo's chatter/tracking records every change under the person's name. This server writes a JSON
    line for every tool call (user, tool, model, ids, field names, outcome; no values or keys). When a call fails,
-   the line keeps the error message (up to 300 characters), which can quote what was asked.
+   the line keeps the gist of the error message (up to 200 characters) with quoted text replaced by '…', so
+   names and values quoted by Odoo do not reach the log.
 
 ## Always blocked
 
